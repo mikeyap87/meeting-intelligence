@@ -5,3 +5,4 @@
 - Built the first local Meeting Intelligence prototype.
 - Added browser capture, local recording save, playback library, transcript import, summary/action-item assistant, and workspace docs.
 - Added a local recorder pipeline self-test and optional server-side OpenAI transcription endpoint gated by local env.
+- Verified OpenAI transcription with a disposable generated MP3 smoke test.

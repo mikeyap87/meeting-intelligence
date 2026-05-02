@@ -53,22 +53,23 @@ npm run check
 
 - Do not copy code from `albertshiney/utter_public`; that repo has no open-source license and says private license.
 - Use the public repo and video as a product checklist only.
-- Keep V1 local/private and no-spend.
-- Delay cloud storage, public sharing, and paid transcription until the recorder workflow is proven.
+- Keep V1 local/private by default.
+- Keep transcription opt-in behind a local `.env` key.
+- Delay cloud storage and public sharing until the recorder workflow is proven.
 - Keep secrets server-side in future versions; the desktop app should not hold storage or database write credentials.
 
 ## Current Status
 
 App UI: working locally.
 
-Core goal: first local browser recorder and meeting library are implemented.
+Core goal: first local browser recorder, meeting library, and opt-in transcription path are implemented.
 
-Still blocked: live automatic transcription needs a local key, and native Mac system audio needs the desktop-helper phase.
+Still blocked: native Mac system audio needs the desktop-helper phase.
 
-Automatic transcription plumbing exists, but it has not made a live provider call in this checkpoint because no local key is configured.
+Automatic transcription has passed a disposable OpenAI MP3 smoke test with the local env key loaded.
 
 ## Next Priorities
 
-1. Browser-test recording on this Mac with mic and screen capture.
-2. Add a local `.env` with `OPENAI_API_KEY`, then run one short approved transcription smoke test.
-3. Build a Tauri desktop companion only after the browser recorder proves the product flow.
+1. Browser-test real recording on this Mac with mic and screen capture.
+2. Add a one-click local upload/transcribe flow for audio/video files.
+3. Build a Tauri desktop companion for reliable Mac meeting capture.
