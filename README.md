@@ -21,24 +21,47 @@ npm run dev
 npm run check
 ```
 
+## Desktop Helper
+
+Check the native helper:
+
+```bash
+./script/build_and_run.sh --verify
+```
+
+Check macOS permissions:
+
+```bash
+./script/build_and_run.sh status
+```
+
+Record a short desktop capture after granting Screen Recording and Microphone:
+
+```bash
+./script/build_and_run.sh record --duration 30 --title "Zoom test" --source-app "Zoom"
+```
+
 ## What Works In V1
 
 - Browser-based screen/window recorder.
 - Mic and browser-supported screen audio modes.
+- Existing audio/video file upload for local transcription.
 - Local recording library.
 - Local playback from `artifacts/recordings`.
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
-- Local summary, action-item, and topic search assistant.
+- OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
+- SwiftPM desktop helper prototype using ScreenCaptureKit for native Mac capture.
 
 ## What Is Not Live Yet
 
-- Native desktop recorder.
-- True Mac system-wide audio helper.
+- Packaged Mac app installer.
 - Cloud storage.
 - Public share links.
 - Team auth.
 
 Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`.
+
+The desktop helper builds locally and can report permission readiness. Real desktop recording still depends on macOS Screen Recording and Microphone permissions.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.

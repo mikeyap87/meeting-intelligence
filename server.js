@@ -1,14 +1,18 @@
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { basename, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
 const DATA_DIR = join(ROOT, "data");
 const RECORDINGS_DIR = join(ROOT, "artifacts", "recordings");
 const DB_PATH = join(DATA_DIR, "recordings.json");
+const DESKTOP_HELPER_DIR = join(ROOT, "desktop-helper");
+const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
+let desktopJob = null;
 
 loadLocalEnv();
 
@@ -37,7 +41,8 @@ function readDb() {
   if (!existsSync(DB_PATH)) return { recordings: [] };
   try {
     const parsed = JSON.parse(readFileSync(DB_PATH, "utf8"));
-    return { recordings: Array.isArray(parsed.recordings) ? parsed.recordings : [] };
+    const recordings = Array.isArray(parsed.recordings) ? parsed.recordings.map(normalizeRecording) : [];
+    return { recordings };
   } catch {
     return { recordings: [] };
   }
@@ -70,6 +75,10 @@ function contentTypeFor(pathname) {
   if (ext === ".json") return "application/json; charset=utf-8";
   if (ext === ".mp4") return "video/mp4";
   if (ext === ".webm") return "video/webm";
+  if (ext === ".mp3") return "audio/mpeg";
+  if (ext === ".wav") return "audio/wav";
+  if (ext === ".m4a") return "audio/mp4";
+  if (ext === ".ogg") return "audio/ogg";
   return "application/octet-stream";
 }
 
@@ -101,6 +110,34 @@ function extensionFor(mime = "") {
   return "webm";
 }
 
+function mimeForFilename(filename = "") {
+  const ext = extname(filename).toLowerCase();
+  if (ext === ".mp3") return "audio/mpeg";
+  if (ext === ".wav") return "audio/wav";
+  if (ext === ".m4a") return "audio/mp4";
+  if (ext === ".mp4") return "video/mp4";
+  if (ext === ".webm") return "video/webm";
+  if (ext === ".ogg") return "audio/ogg";
+  return "application/octet-stream";
+}
+
+function sourceTypeFor(value, fallback = "browser") {
+  return ["browser", "upload", "desktop"].includes(value) ? value : fallback;
+}
+
+function normalizeRecording(recording) {
+  const sourceType = sourceTypeFor(recording.sourceType, recording.sourceLabel === "Local self-test" ? "browser" : "browser");
+  return {
+    ...recording,
+    sourceType,
+    sourceApp: recording.sourceApp || "",
+    transcriptionStatus: recording.transcriptionStatus || (recording.transcriptSegments?.length ? "ready" : "none"),
+    structuredNotes: coerceStructuredNotes(recording.structuredNotes),
+    failureReason: recording.failureReason || "",
+    chats: Array.isArray(recording.chats) ? recording.chats : []
+  };
+}
+
 function parseJson(req) {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -121,6 +158,52 @@ function parseJson(req) {
     });
     req.on("error", reject);
   });
+}
+
+function defaultStructuredNotes() {
+  return {
+    summary: "",
+    decisions: [],
+    actionItems: [],
+    followUps: [],
+    questions: []
+  };
+}
+
+function noteItemText(item) {
+  if (typeof item === "string") return item;
+  if (!item || typeof item !== "object") return "";
+  const timestamp = item.timestamp || item.time || item.start || "";
+  const text = item.text || item.item || item.task || item.decision || item.question || item.followUp || "";
+  const owner = item.owner || item.assignee || "";
+  const parts = [];
+  if (timestamp) parts.push(`[${timestamp}]`);
+  if (text) parts.push(String(text));
+  if (owner) parts.push(`Owner: ${owner}`);
+  return parts.join(" ");
+}
+
+function coerceStructuredNotes(value) {
+  const base = defaultStructuredNotes();
+  if (!value || typeof value !== "object") return base;
+  return {
+    summary: String(value.summary || ""),
+    decisions: Array.isArray(value.decisions) ? value.decisions.map(noteItemText).filter(Boolean).slice(0, 12) : [],
+    actionItems: Array.isArray(value.actionItems) ? value.actionItems.map(noteItemText).filter(Boolean).slice(0, 12) : [],
+    followUps: Array.isArray(value.followUps) ? value.followUps.map(noteItemText).filter(Boolean).slice(0, 12) : [],
+    questions: Array.isArray(value.questions) ? value.questions.map(noteItemText).filter(Boolean).slice(0, 12) : []
+  };
+}
+
+function formatStructuredNotes(notes) {
+  const safe = coerceStructuredNotes(notes);
+  const sections = [];
+  if (safe.summary) sections.push(`Summary\n${safe.summary}`);
+  if (safe.decisions.length) sections.push(`Decisions\n${safe.decisions.map((item) => `- ${item}`).join("\n")}`);
+  if (safe.actionItems.length) sections.push(`Action items\n${safe.actionItems.map((item) => `- ${item}`).join("\n")}`);
+  if (safe.followUps.length) sections.push(`Follow-ups\n${safe.followUps.map((item) => `- ${item}`).join("\n")}`);
+  if (safe.questions.length) sections.push(`Open questions\n${safe.questions.map((item) => `- ${item}`).join("\n")}`);
+  return sections.join("\n\n");
 }
 
 function toTranscriptSegments(text) {
@@ -202,12 +285,126 @@ function answerFromTranscript(recording, question) {
   return "I could not find that topic in the transcript. Try a broader word or paste a fuller transcript.";
 }
 
+function transcriptForPrompt(recording) {
+  return (recording.transcriptSegments || [])
+    .map((segment) => `[${formatTime(segment.start)}] ${segment.text}`)
+    .join("\n")
+    .slice(0, 28_000);
+}
+
+async function callOpenAiChat(messages, { responseFormat = null } = {}) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    const error = new Error("OPENAI_API_KEY is not configured. Add it to local .env before running AI meeting intelligence.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const body = {
+    model: process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini",
+    temperature: 0.2,
+    messages
+  };
+  if (responseFormat) body.response_format = responseFormat;
+
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  const payloadText = await response.text();
+  let payload = null;
+  try {
+    payload = payloadText ? JSON.parse(payloadText) : null;
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message = payload?.error?.message || payloadText || `OpenAI chat failed with ${response.status}`;
+    const error = new Error(message);
+    error.statusCode = response.status;
+    throw error;
+  }
+  return payload?.choices?.[0]?.message?.content || "";
+}
+
+async function generateStructuredNotes(recording) {
+  const transcript = transcriptForPrompt(recording);
+  if (!transcript) {
+    const error = new Error("A transcript is required before generating meeting notes.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const content = await callOpenAiChat([
+    {
+      role: "system",
+      content: "You turn meeting transcripts into concise operator-ready notes. Return only valid JSON with keys summary, decisions, actionItems, followUps, and questions. Each list item should include a timestamp when the transcript provides one."
+    },
+    {
+      role: "user",
+      content: `Meeting title: ${recording.title}\nTranscript:\n${transcript}`
+    }
+  ], { responseFormat: { type: "json_object" } });
+
+  try {
+    return coerceStructuredNotes(JSON.parse(content));
+  } catch {
+    return coerceStructuredNotes({ summary: content });
+  }
+}
+
+async function answerWithOpenAi(recording, question) {
+  const transcript = transcriptForPrompt(recording);
+  if (!transcript) return answerFromTranscript(recording, question);
+  const structuredNotes = recording.structuredNotes ? formatStructuredNotes(recording.structuredNotes) : "";
+  const answer = await callOpenAiChat([
+    {
+      role: "system",
+      content: "Answer questions about one meeting transcript. Be concise, practical, and include timestamps when useful. If the answer is not in the transcript, say that clearly."
+    },
+    {
+      role: "user",
+      content: `Meeting title: ${recording.title}\nKnown notes:\n${structuredNotes || "None yet."}\nTranscript:\n${transcript}\n\nQuestion: ${question}`
+    }
+  ]);
+  return answer.trim() || answerFromTranscript(recording, question);
+}
+
+function createRecordingRecord({ title, sourceLabel, durationMs, sizeBytes, mimeType, file, sourceType, sourceApp }) {
+  return {
+    id: randomUUID(),
+    title,
+    sourceLabel,
+    sourceType,
+    sourceApp: sourceApp || "",
+    createdAt: new Date().toISOString(),
+    durationMs: Number(durationMs || 0),
+    sizeBytes,
+    mimeType,
+    file,
+    status: "recorded",
+    transcriptionStatus: "none",
+    transcriptText: "",
+    transcriptSegments: [],
+    structuredNotes: defaultStructuredNotes(),
+    notes: "Transcript not imported yet.",
+    failureReason: "",
+    chats: []
+  };
+}
+
 async function handleUpload(req, res, url) {
   const mime = req.headers["content-type"] || "video/webm";
   const id = randomUUID();
   const ext = extensionFor(mime);
   const title = safeDecode(url.searchParams.get("title"), `Meeting ${new Date().toLocaleString()}`);
   const sourceLabel = safeDecode(url.searchParams.get("sourceLabel"), "Screen recording");
+  const sourceType = sourceTypeFor(url.searchParams.get("sourceType"), "browser");
+  const sourceApp = safeDecode(url.searchParams.get("sourceApp"), "");
   const filename = `${id}.${ext}`;
   const tempPath = join(RECORDINGS_DIR, `${filename}.part`);
   const finalPath = join(RECORDINGS_DIR, filename);
@@ -222,21 +419,16 @@ async function handleUpload(req, res, url) {
   out.on("finish", () => {
     renameSync(tempPath, finalPath);
     const db = readDb();
-    const recording = {
-      id,
+    const recording = createRecordingRecord({
       title,
       sourceLabel,
-      createdAt: new Date().toISOString(),
       durationMs: Number(url.searchParams.get("durationMs") || 0),
       sizeBytes: bytes,
       mimeType: mime,
       file: filename,
-      status: "recorded",
-      transcriptText: "",
-      transcriptSegments: [],
-      notes: "Transcript not imported yet.",
-      chats: []
-    };
+      sourceType,
+      sourceApp
+    });
     db.recordings.unshift(recording);
     writeDb(db);
     sendJson(res, 201, { recording });
@@ -248,6 +440,94 @@ async function handleUpload(req, res, url) {
 function getRecording(id) {
   const db = readDb();
   return { db, recording: db.recordings.find((item) => item.id === id) };
+}
+
+function settingsStatus() {
+  return {
+    openai: {
+      configured: Boolean(process.env.OPENAI_API_KEY),
+      transcriptionModel: process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe",
+      chatModel: process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini",
+      transcriptionLimitBytes: MAX_TRANSCRIPTION_BYTES
+    },
+    storage: {
+      privacyMode: "local",
+      recordingsDir: RECORDINGS_DIR,
+      databasePath: DB_PATH
+    },
+    desktopHelper: {
+      platform: process.platform,
+      packageExists: existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
+      ready: process.platform === "darwin" && existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
+      command: "./script/build_and_run.sh record --duration 30 --title \"Desktop test\"",
+      job: desktopJob
+    }
+  };
+}
+
+function startDesktopRecordingJob({ title, duration, sourceApp }) {
+  if (desktopJob?.status === "running") {
+    const error = new Error("Desktop helper is already recording.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const scriptPath = join(ROOT, "script", "build_and_run.sh");
+  if (!existsSync(scriptPath)) {
+    const error = new Error("Desktop helper run script is missing.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  desktopJob = {
+    id: randomUUID(),
+    status: "running",
+    title,
+    duration,
+    sourceApp,
+    startedAt: new Date().toISOString(),
+    finishedAt: "",
+    exitCode: null,
+    logs: []
+  };
+
+  const child = spawn(scriptPath, [
+    "record",
+    "--duration",
+    String(duration),
+    "--title",
+    title,
+    "--source-app",
+    sourceApp || ""
+  ], {
+    cwd: ROOT,
+    env: process.env
+  });
+
+  const appendLog = (chunk) => {
+    const text = String(chunk || "").trim();
+    if (!text || !desktopJob) return;
+    desktopJob.logs.push(text);
+    desktopJob.logs = desktopJob.logs.slice(-12);
+  };
+
+  child.stdout.on("data", appendLog);
+  child.stderr.on("data", appendLog);
+  child.on("close", (code) => {
+    if (!desktopJob) return;
+    desktopJob.status = code === 0 ? "completed" : "failed";
+    desktopJob.exitCode = code;
+    desktopJob.finishedAt = new Date().toISOString();
+  });
+  child.on("error", (error) => {
+    if (!desktopJob) return;
+    desktopJob.status = "failed";
+    desktopJob.exitCode = -1;
+    desktopJob.finishedAt = new Date().toISOString();
+    appendLog(error.message);
+  });
+
+  return desktopJob;
 }
 
 async function transcribeRecording(recording) {
@@ -266,7 +546,7 @@ async function transcribeRecording(recording) {
   }
 
   const size = statSync(filePath).size;
-  if (size > 25 * 1024 * 1024) {
+  if (size > MAX_TRANSCRIPTION_BYTES) {
     const error = new Error("Recording is larger than the 25 MB transcription limit. Shorten it or add chunking first.");
     error.statusCode = 413;
     throw error;
@@ -319,6 +599,26 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, project: "meeting-intelligence" });
     }
 
+    if (req.method === "GET" && pathname === "/api/settings/status") {
+      return sendJson(res, 200, settingsStatus());
+    }
+
+    if (req.method === "GET" && pathname === "/api/desktop/record/status") {
+      return sendJson(res, 200, { job: desktopJob });
+    }
+
+    if (req.method === "POST" && pathname === "/api/desktop/record/start") {
+      const body = await parseJson(req);
+      const duration = Math.min(300, Math.max(5, Number(body.duration || 30)));
+      const title = String(body.title || `Desktop test ${new Date().toLocaleString()}`).slice(0, 120);
+      const sourceApp = String(body.sourceApp || "").slice(0, 80);
+      try {
+        return sendJson(res, 202, { job: startDesktopRecordingJob({ title, duration, sourceApp }) });
+      } catch (error) {
+        return sendJson(res, error.statusCode || 500, { error: error.message, job: desktopJob });
+      }
+    }
+
     if (req.method === "GET" && pathname === "/api/recordings") {
       return sendJson(res, 200, { recordings: readDb().recordings });
     }
@@ -335,11 +635,51 @@ const server = createServer(async (req, res) => {
       recording.transcriptText = String(body.transcript || "");
       recording.transcriptSegments = toTranscriptSegments(recording.transcriptText);
       recording.status = recording.transcriptSegments.length ? "ready" : "recorded";
-      recording.notes = recording.transcriptSegments.length
-        ? answerFromTranscript(recording, "summary")
-        : "Transcript not imported yet.";
+      recording.transcriptionStatus = recording.transcriptSegments.length ? "ready" : "none";
+      recording.structuredNotes = defaultStructuredNotes();
+      recording.notes = recording.transcriptSegments.length ? answerFromTranscript(recording, "summary") : "Transcript not imported yet.";
       writeDb(db);
       return sendJson(res, 200, { recording });
+    }
+
+    const notesMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/notes\/generate$/);
+    if (req.method === "POST" && notesMatch) {
+      const { db, recording } = getRecording(notesMatch[1]);
+      if (!recording) return sendJson(res, 404, { error: "Recording not found" });
+      try {
+        recording.structuredNotes = await generateStructuredNotes(recording);
+        recording.notes = formatStructuredNotes(recording.structuredNotes) || answerFromTranscript(recording, "summary");
+        recording.failureReason = "";
+        writeDb(db);
+        return sendJson(res, 200, { recording });
+      } catch (error) {
+        recording.failureReason = error.message;
+        writeDb(db);
+        return sendJson(res, error.statusCode || 500, { error: error.message, recording });
+      }
+    }
+
+    if (req.method === "POST" && pathname === "/api/desktop/recordings/register") {
+      const body = await parseJson(req);
+      const file = basename(String(body.file || body.filename || ""));
+      if (!file) return sendJson(res, 400, { error: "Desktop helper must provide a recording file name." });
+      const filePath = join(RECORDINGS_DIR, file);
+      if (!existsSync(filePath)) return sendJson(res, 404, { error: "Desktop helper recording file was not found in local recordings storage." });
+      const stat = statSync(filePath);
+      const db = readDb();
+      const recording = createRecordingRecord({
+        title: String(body.title || `Desktop recording ${new Date().toLocaleString()}`),
+        sourceLabel: "Desktop helper",
+        durationMs: Number(body.durationMs || 0),
+        sizeBytes: stat.size,
+        mimeType: String(body.mimeType || mimeForFilename(file)),
+        file,
+        sourceType: "desktop",
+        sourceApp: String(body.sourceApp || "")
+      });
+      db.recordings.unshift(recording);
+      writeDb(db);
+      return sendJson(res, 201, { recording });
     }
 
     const transcribeMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/transcribe$/);
@@ -347,18 +687,27 @@ const server = createServer(async (req, res) => {
       const { db, recording } = getRecording(transcribeMatch[1]);
       if (!recording) return sendJson(res, 404, { error: "Recording not found" });
       recording.status = "transcribing";
+      recording.transcriptionStatus = "transcribing";
       writeDb(db);
       try {
         const transcript = await transcribeRecording(recording);
         recording.transcriptText = transcript;
         recording.transcriptSegments = toTranscriptSegments(transcript);
         recording.status = "ready";
+        recording.transcriptionStatus = "ready";
         recording.notes = answerFromTranscript(recording, "summary");
         recording.failureReason = "";
+        try {
+          recording.structuredNotes = await generateStructuredNotes(recording);
+          recording.notes = formatStructuredNotes(recording.structuredNotes) || recording.notes;
+        } catch (notesError) {
+          recording.failureReason = `Transcribed successfully, but notes generation failed: ${notesError.message}`;
+        }
         writeDb(db);
         return sendJson(res, 200, { recording });
       } catch (error) {
         recording.status = "recorded";
+        recording.transcriptionStatus = "failed";
         recording.failureReason = error.message;
         writeDb(db);
         return sendJson(res, error.statusCode || 500, { error: error.message, recording });
@@ -371,7 +720,14 @@ const server = createServer(async (req, res) => {
       if (!recording) return sendJson(res, 404, { error: "Recording not found" });
       const body = await parseJson(req);
       const question = String(body.question || "");
-      const answer = answerFromTranscript(recording, question);
+      let answer = "";
+      try {
+        answer = await answerWithOpenAi(recording, question);
+        recording.failureReason = "";
+      } catch (error) {
+        answer = answerFromTranscript(recording, question);
+        recording.failureReason = `AI chat unavailable, used local fallback: ${error.message}`;
+      }
       recording.chats = recording.chats || [];
       recording.chats.push({ role: "user", content: question, createdAt: new Date().toISOString() });
       recording.chats.push({ role: "assistant", content: answer, createdAt: new Date().toISOString() });

@@ -173,6 +173,53 @@ button {
   align-items: center;
 }
 
+.system-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.system-strip > div,
+.upload-tray {
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 14px;
+}
+
+.system-strip strong,
+.upload-tray strong {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.compact-action {
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 0 12px;
+  width: 100%;
+}
+
+.upload-tray {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.upload-tray p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
+.upload-tray input[type="file"] {
+  min-height: 44px;
+  padding: 10px;
+}
+
 .primary,
 .ghost,
 .record-button,
@@ -221,6 +268,7 @@ button {
 .library-panel,
 .chat-panel {
   min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--line-soft);
   background: linear-gradient(180deg, rgba(23, 27, 31, 0.96), rgba(14, 16, 18, 0.96));
   border-radius: 8px;
@@ -525,14 +573,57 @@ textarea {
   }
 
   .recorder-grid,
-  .detail-grid {
+  .detail-grid,
+  .system-strip {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 680px) {
+  html,
+  body,
+  .app-shell {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    display: block;
+  }
+
   .workspace {
     padding: 16px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .topbar,
+  .topbar-actions,
+  .inline-actions,
+  .controls,
+  .chat-form,
+  .title-row,
+  .system-strip,
+  .recorder-grid,
+  .detail-grid,
+  .capture-panel,
+  .intelligence-panel,
+  .library-panel,
+  .chat-panel {
+    width: 100%;
+    max-width: calc(100vw - 32px);
+  }
+
+  button,
+  input,
+  textarea,
+  .primary,
+  .ghost,
+  .record-button,
+  .mode-button {
+    max-width: 100%;
   }
 
   .topbar h1 {
@@ -555,24 +646,47 @@ textarea {
 
   .segmented {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr;
     width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
 
   .mode-button {
     min-width: 0;
-    padding: 0 10px;
+    padding: 0 6px;
+    font-size: 14px;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .controls > button,
+  .inline-actions > button,
+  .chat-form > button {
+    width: 100%;
+    min-width: 0;
   }
 
   .preview-frame,
   .preview-frame video {
     min-height: 240px;
+    width: 100%;
+    max-width: 100%;
   }
 
   .preview-empty {
     padding: 18px;
+    overflow: hidden;
+  }
+
+  .preview-empty strong {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .preview-empty p {
+    font-size: 14px;
+    line-height: 1.4;
   }
 }

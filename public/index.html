@@ -41,6 +41,22 @@
           </div>
         </header>
 
+        <section class="system-strip" aria-label="System status">
+          <div>
+            <span class="eyeless-label">Setup</span>
+            <strong id="settingsStatus">Checking local setup...</strong>
+          </div>
+          <div>
+            <span class="eyeless-label">Desktop helper</span>
+            <strong id="helperStatus">Checking helper...</strong>
+            <button class="ghost compact-action" id="startDesktopButton">Start 30s test</button>
+          </div>
+          <div>
+            <span class="eyeless-label">Storage</span>
+            <strong id="storageStatus">Local project folder</strong>
+          </div>
+        </section>
+
         <section class="recorder-grid">
           <section class="capture-panel">
             <div class="panel-head">
@@ -61,7 +77,7 @@
               <div class="preview-empty" id="previewEmpty">
                 <span></span>
                 <strong>Choose a window to start recording</strong>
-                <p>Mic, screen, and browser-supported system audio are captured locally.</p>
+                <p>Mic and screen audio stay local.</p>
               </div>
             </div>
 
@@ -80,6 +96,17 @@
             </div>
             <p class="hint" id="captureHint">On Mac, true system-wide audio still needs a desktop helper. This V1 captures what the browser can provide.</p>
             <div class="capture-message" id="captureMessage" role="status">Ready to test real capture or run a local pipeline check.</div>
+
+            <div class="upload-tray">
+              <div>
+                <span class="eyeless-label">Upload</span>
+                <strong>Transcribe an existing audio/video file</strong>
+                <p>Supports MP3, WAV, M4A, MP4, WebM, and OGG up to the OpenAI 25 MB transcription limit.</p>
+              </div>
+              <input id="uploadInput" type="file" accept=".mp3,.wav,.m4a,.mp4,.webm,.ogg,audio/*,video/*" />
+              <button class="ghost" id="uploadButton">Upload recording</button>
+              <div class="capture-message" id="uploadMessage" role="status">No file selected.</div>
+            </div>
           </section>
 
           <aside class="intelligence-panel">
@@ -93,6 +120,7 @@
             <div class="inline-actions">
               <button class="primary" id="saveTranscriptButton">Save transcript</button>
               <button class="ghost" id="autoTranscribeButton">Auto-transcribe</button>
+              <button class="ghost" id="generateNotesButton">Regenerate notes</button>
               <button class="ghost" id="summaryButton">Draft summary</button>
             </div>
             <div class="notes-output" id="notesOutput">Select or record a meeting to begin.</div>

@@ -8,7 +8,10 @@ const state = {
   sourceLabel: "Browser capture",
   pendingTranscript: "",
   selectedId: null,
-  recordings: []
+  recordings: [],
+  settings: {
+    transcriptionLimitBytes: 25 * 1024 * 1024
+  }
 };
 
 const el = {
@@ -24,9 +27,17 @@ const el = {
   stopButton: document.querySelector("#stopButton"),
   recordingState: document.querySelector("#recordingState"),
   captureMessage: document.querySelector("#captureMessage"),
+  uploadInput: document.querySelector("#uploadInput"),
+  uploadButton: document.querySelector("#uploadButton"),
+  uploadMessage: document.querySelector("#uploadMessage"),
+  settingsStatus: document.querySelector("#settingsStatus"),
+  helperStatus: document.querySelector("#helperStatus"),
+  startDesktopButton: document.querySelector("#startDesktopButton"),
+  storageStatus: document.querySelector("#storageStatus"),
   transcriptInput: document.querySelector("#transcriptInput"),
   saveTranscriptButton: document.querySelector("#saveTranscriptButton"),
   autoTranscribeButton: document.querySelector("#autoTranscribeButton"),
+  generateNotesButton: document.querySelector("#generateNotesButton"),
   summaryButton: document.querySelector("#summaryButton"),
   notesOutput: document.querySelector("#notesOutput"),
   recordingsTable: document.querySelector("#recordingsTable"),
@@ -58,6 +69,38 @@ function setRecorderState(label) {
 function setCaptureMessage(message, tone = "") {
   el.captureMessage.textContent = message;
   el.captureMessage.className = `capture-message ${tone}`.trim();
+}
+
+function setUploadMessage(message, tone = "") {
+  el.uploadMessage.textContent = message;
+  el.uploadMessage.className = `capture-message ${tone}`.trim();
+}
+
+function sourceTypeLabel(recording) {
+  const type = recording.sourceType || "browser";
+  if (type === "desktop") return "Desktop helper";
+  if (type === "upload") return "Upload";
+  return recording.sourceLabel || "Browser";
+}
+
+function noteItemText(item) {
+  if (typeof item === "string") return item;
+  if (!item || typeof item !== "object") return "";
+  const timestamp = item.timestamp || item.time || item.start || "";
+  const text = item.text || item.item || item.task || item.decision || item.question || item.followUp || "";
+  const owner = item.owner || item.assignee || "";
+  return [timestamp ? `[${timestamp}]` : "", text, owner ? `Owner: ${owner}` : ""].filter(Boolean).join(" ");
+}
+
+function notesText(recording) {
+  const notes = recording.structuredNotes || {};
+  const sections = [];
+  if (notes.summary) sections.push(`Summary\n${notes.summary}`);
+  if (notes.decisions?.length) sections.push(`Decisions\n${notes.decisions.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
+  if (notes.actionItems?.length) sections.push(`Action items\n${notes.actionItems.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
+  if (notes.followUps?.length) sections.push(`Follow-ups\n${notes.followUps.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
+  if (notes.questions?.length) sections.push(`Open questions\n${notes.questions.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
+  return sections.join("\n\n") || recording.notes || "Transcript not imported yet.";
 }
 
 function explainCaptureError(error) {
@@ -200,6 +243,7 @@ async function uploadRecording() {
   const params = new URLSearchParams({
     title,
     sourceLabel: state.sourceLabel,
+    sourceType: "browser",
     durationMs: String(durationMs)
   });
 
@@ -227,6 +271,44 @@ async function uploadRecording() {
   setCaptureMessage("Recording saved locally and selected in the library.", "good");
   el.preview.srcObject = null;
   el.previewEmpty.style.display = "grid";
+}
+
+async function uploadSelectedFile() {
+  const file = el.uploadInput.files?.[0];
+  if (!file) {
+    setUploadMessage("Choose an audio or video file first.", "bad");
+    return;
+  }
+
+  if (file.size > state.settings.transcriptionLimitBytes) {
+    setUploadMessage(`That file is ${formatBytes(file.size)}. Keep uploads under ${formatBytes(state.settings.transcriptionLimitBytes)} until chunking is added.`, "bad");
+    return;
+  }
+
+  const cleanTitle = file.name.replace(/\.[^.]+$/, "").replaceAll("_", " ").trim() || "Uploaded meeting";
+  const params = new URLSearchParams({
+    title: cleanTitle,
+    sourceLabel: "Upload",
+    sourceType: "upload",
+    durationMs: "0"
+  });
+
+  el.uploadButton.disabled = true;
+  setUploadMessage("Uploading into the local recordings folder...");
+  const response = await fetch(`/api/recordings/upload?${params.toString()}`, {
+    method: "POST",
+    headers: { "content-type": file.type || "application/octet-stream" },
+    body: file
+  });
+  const data = await response.json();
+  el.uploadButton.disabled = false;
+  if (!response.ok) {
+    setUploadMessage(data.error || "Upload failed.", "bad");
+    return;
+  }
+  el.uploadInput.value = "";
+  await loadRecordings(data.recording.id);
+  setUploadMessage("Upload saved locally. Click Auto-transcribe when ready.", "good");
 }
 
 function createPipelineTestStream() {
@@ -316,9 +398,9 @@ function renderRecordings() {
       <button class="recording-row ${recording.id === state.selectedId ? "active" : ""}" data-id="${recording.id}">
         <span>
           <strong>${escapeHtml(recording.title)}</strong>
-          <small>${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
+          <small>${escapeHtml(sourceTypeLabel(recording))} &middot; ${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
         </span>
-        <small>${recording.status}</small>
+        <small>${recording.transcriptionStatus || recording.status}</small>
       </button>
     `)
     .join("");
@@ -332,9 +414,9 @@ function selectRecording(id) {
   if (!recording) return;
   state.selectedId = id;
   el.player.src = `/recordings/${recording.file}`;
-  el.selectedMeta.textContent = `${recording.title} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
+  el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
   el.transcriptInput.value = recording.transcriptText || "";
-  el.notesOutput.textContent = recording.notes || "Transcript not imported yet.";
+  el.notesOutput.textContent = notesText(recording);
   el.recordingTitle.textContent = recording.title;
   renderChat(recording);
   renderRecordings();
@@ -358,7 +440,7 @@ async function autoTranscribe() {
     return;
   }
   el.autoTranscribeButton.disabled = true;
-  el.notesOutput.textContent = "Transcription requested. If OPENAI_API_KEY is configured locally, this will call OpenAI; otherwise it will stay local and explain what is missing.";
+  el.notesOutput.textContent = "Transcription requested. This will call OpenAI only if the local .env key is configured.";
   const response = await fetch(`/api/recordings/${state.selectedId}/transcribe`, {
     method: "POST"
   });
@@ -373,6 +455,67 @@ async function autoTranscribe() {
   setCaptureMessage("Automatic transcription completed and the meeting notes were refreshed.", "good");
 }
 
+async function generateNotes() {
+  if (!state.selectedId) {
+    setCaptureMessage("Record or select a meeting before generating notes.", "bad");
+    return;
+  }
+  el.generateNotesButton.disabled = true;
+  el.notesOutput.textContent = "Generating structured meeting notes...";
+  const response = await fetch(`/api/recordings/${state.selectedId}/notes/generate`, {
+    method: "POST"
+  });
+  const data = await response.json();
+  el.generateNotesButton.disabled = false;
+  if (!response.ok) {
+    el.notesOutput.textContent = data.error || "Could not generate notes.";
+    setCaptureMessage("Notes generation did not run. The recording remains saved locally.", "bad");
+    return;
+  }
+  await loadRecordings(data.recording.id);
+  setCaptureMessage("Structured notes regenerated.", "good");
+}
+
+async function startDesktopRecording() {
+  const title = el.titleInput.value.trim() || "Desktop test";
+  el.startDesktopButton.disabled = true;
+  el.helperStatus.textContent = "Starting 30s desktop helper test...";
+  const response = await fetch("/api/desktop/record/start", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title, duration: 30, sourceApp: "Desktop helper" })
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    el.helperStatus.textContent = data.error || "Desktop helper could not start.";
+    el.startDesktopButton.disabled = false;
+    return;
+  }
+  await pollDesktopJob();
+}
+
+async function pollDesktopJob() {
+  for (let i = 0; i < 40; i += 1) {
+    const response = await fetch("/api/desktop/record/status");
+    const data = await response.json();
+    const job = data.job;
+    if (!job) break;
+    const latestLog = job.logs?.[job.logs.length - 1] || "";
+    el.helperStatus.textContent = `${job.status}${latestLog ? ` / ${latestLog.slice(0, 90)}` : ""}`;
+    if (job.status === "completed") {
+      el.startDesktopButton.disabled = false;
+      await loadRecordings();
+      return;
+    }
+    if (job.status === "failed") {
+      el.startDesktopButton.disabled = false;
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  el.startDesktopButton.disabled = false;
+}
+
 async function ask(question) {
   if (!state.selectedId) return alert("Record or select a meeting first.");
   const response = await fetch(`/api/recordings/${state.selectedId}/chat`, {
@@ -383,6 +526,22 @@ async function ask(question) {
   const data = await response.json();
   if (!response.ok) return alert(data.error || "Could not answer.");
   await loadRecordings(data.recording.id);
+}
+
+async function loadSettingsStatus() {
+  const response = await fetch("/api/settings/status");
+  if (!response.ok) return;
+  const status = await response.json();
+  state.settings.transcriptionLimitBytes = status.openai?.transcriptionLimitBytes || state.settings.transcriptionLimitBytes;
+  el.settingsStatus.textContent = status.openai?.configured
+    ? `OpenAI ready / ${status.openai.transcriptionModel}`
+    : "OpenAI key missing";
+  el.helperStatus.textContent = status.desktopHelper?.ready
+    ? status.desktopHelper.job?.status
+      ? `Helper ${status.desktopHelper.job.status}`
+      : "Helper ready / ScreenCaptureKit"
+    : "Helper not installed yet";
+  el.storageStatus.textContent = `${status.storage?.privacyMode || "local"} / ${status.openai?.configured ? "provider gated" : "no provider key"}`;
 }
 
 function renderChat(recording) {
@@ -443,10 +602,27 @@ el.newMeetingButton.addEventListener("click", () => {
   el.player.removeAttribute("src");
 });
 el.saveTranscriptButton.addEventListener("click", saveTranscript);
+el.uploadInput.addEventListener("change", () => {
+  const file = el.uploadInput.files?.[0];
+  setUploadMessage(file ? `${file.name} selected (${formatBytes(file.size)}).` : "No file selected.");
+});
+el.uploadButton.addEventListener("click", () => uploadSelectedFile().catch((error) => {
+  el.uploadButton.disabled = false;
+  setUploadMessage(error.message || "Upload failed.", "bad");
+}));
+el.startDesktopButton.addEventListener("click", () => startDesktopRecording().catch((error) => {
+  el.startDesktopButton.disabled = false;
+  el.helperStatus.textContent = error.message || "Desktop helper failed.";
+}));
 el.autoTranscribeButton.addEventListener("click", () => autoTranscribe().catch((error) => {
   el.autoTranscribeButton.disabled = false;
   el.notesOutput.textContent = error.message || "Automatic transcription failed.";
   setCaptureMessage("Automatic transcription failed. The recording remains saved locally.", "bad");
+}));
+el.generateNotesButton.addEventListener("click", () => generateNotes().catch((error) => {
+  el.generateNotesButton.disabled = false;
+  el.notesOutput.textContent = error.message || "Notes generation failed.";
+  setCaptureMessage("Notes generation failed. The recording remains saved locally.", "bad");
 }));
 el.summaryButton.addEventListener("click", () => ask("Summarize this meeting"));
 el.chatForm.addEventListener("submit", async (event) => {
@@ -457,4 +633,5 @@ el.chatForm.addEventListener("submit", async (event) => {
   await ask(question);
 });
 
+loadSettingsStatus();
 loadRecordings();

@@ -3,6 +3,10 @@ node_modules
 .env
 .env.local
 *.log
+dist
+desktop-helper/.build
+.swiftpm-build
+.swiftpm-module-cache
 artifacts/recordings/*
 !artifacts/recordings/.gitkeep
 data/recordings.json
