@@ -170,6 +170,7 @@ final class RecordingStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
     private let audioInput: AVAssetWriterInput
     private let microphoneInput: AVAssetWriterInput
     private var didStartWriting = false
+    private var writerStartError: Error?
     private let lock = NSLock()
 
     init(outputURL: URL, width: Int, height: Int) throws {
@@ -180,9 +181,15 @@ final class RecordingStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
             AVVideoHeightKey: height
         ])
         videoInput.expectsMediaDataInRealTime = true
-        audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil)
+        let audioSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 128_000
+        ]
+        audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
         audioInput.expectsMediaDataInRealTime = true
-        microphoneInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil)
+        microphoneInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
         microphoneInput.expectsMediaDataInRealTime = true
 
         if writer.canAdd(videoInput) { writer.add(videoInput) }
@@ -196,7 +203,11 @@ final class RecordingStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         lock.lock()
         if !didStartWriting {
-            writer.startWriting()
+            guard writer.startWriting() else {
+                writerStartError = writer.error ?? NSError(domain: "MeetingDesktopHelper", code: 32, userInfo: [NSLocalizedDescriptionKey: "The recording writer could not start."])
+                lock.unlock()
+                return
+            }
             writer.startSession(atSourceTime: time)
             didStartWriting = true
         }
@@ -222,9 +233,24 @@ final class RecordingStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
         fputs("ScreenCaptureKit stopped with error: \(error.localizedDescription)\n", stderr)
     }
 
+    private func snapshotWriterStart() -> (started: Bool, error: Error?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (didStartWriting, writerStartError)
+    }
+
     func finish() async throws {
-        if !didStartWriting {
+        let snapshot = snapshotWriterStart()
+
+        if let startError = snapshot.error {
+            throw startError
+        }
+        if !snapshot.started {
             throw NSError(domain: "MeetingDesktopHelper", code: 30, userInfo: [NSLocalizedDescriptionKey: "No capture samples were written. Check Screen Recording permissions and try again."])
+        }
+        guard writer.status == .writing else {
+            let message = writer.error?.localizedDescription ?? "Recording did not enter the writing state."
+            throw NSError(domain: "MeetingDesktopHelper", code: 33, userInfo: [NSLocalizedDescriptionKey: message])
         }
         videoInput.markAsFinished()
         audioInput.markAsFinished()
