@@ -60,6 +60,28 @@ function setCaptureMessage(message, tone = "") {
   el.captureMessage.className = `capture-message ${tone}`.trim();
 }
 
+function explainCaptureError(error) {
+  const name = error?.name || "";
+  const message = error?.message || "";
+  const permissionDenied = ["NotAllowedError", "SecurityError", "Permission denied"].some((term) => {
+    return name.includes(term) || message.includes(term);
+  });
+
+  if (permissionDenied) {
+    return "Screen or mic permission was denied. In the Codex sidebar browser this can happen even when the app is fine. Use Run local test to verify the recorder, or open this same URL in Chrome/Safari and allow Screen Recording/Microphone when macOS asks.";
+  }
+
+  if (name === "NotFoundError") {
+    return "No capture source was available. Try a visible window/screen, or use Run local test to verify the local save pipeline.";
+  }
+
+  if (name === "AbortError") {
+    return "Screen selection was cancelled. Nothing was recorded.";
+  }
+
+  return message || "Could not start recording. Use Run local test to verify the local save pipeline, then try real capture again.";
+}
+
 async function captureStream(mode) {
   const wantsDisplayAudio = mode === "both" || mode === "system";
   const display = await navigator.mediaDevices.getDisplayMedia({
@@ -68,11 +90,16 @@ async function captureStream(mode) {
   });
 
   let mic = null;
-  if (mode === "both" || mode === "mic") {
-    mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-      video: false
-    });
+  try {
+    if (mode === "both" || mode === "mic") {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: false
+      });
+    }
+  } catch (error) {
+    display.getTracks().forEach((track) => track.stop());
+    throw error;
   }
 
   const videoTrack = display.getVideoTracks()[0];
@@ -395,7 +422,7 @@ el.recordButton.addEventListener("click", () => startRecording().catch((error) =
   el.recordButton.disabled = false;
   el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
-  setCaptureMessage(error.message || "Could not start recording.", "bad");
+  setCaptureMessage(explainCaptureError(error), "bad");
 }));
 el.pipelineTestButton.addEventListener("click", () => runPipelineTest().catch((error) => {
   setRecorderState("Idle");
