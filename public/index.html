@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting Intelligence</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <div>
+            <strong>Meeting Intelligence</strong>
+            <small>Local recorder</small>
+          </div>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active">Recorder</button>
+          <button class="nav-item">Library</button>
+          <button class="nav-item">Notes</button>
+          <button class="nav-item">Settings</button>
+        </nav>
+        <div class="privacy-card">
+          <span class="status-dot"></span>
+          <strong>Private local mode</strong>
+          <p>No recording leaves this Mac in V1. Uploads save into this project folder.</p>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <h1>Record, transcribe, and interrogate meetings.</h1>
+            <p>Built as our own Codex-native alternative, using the public repo only as a reference checklist.</p>
+          </div>
+          <div class="topbar-actions">
+            <button class="ghost" id="refreshButton">Refresh</button>
+            <button class="primary" id="newMeetingButton">New meeting</button>
+          </div>
+        </header>
+
+        <section class="recorder-grid">
+          <section class="capture-panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyeless-label">Capture</span>
+                <h2 id="recordingTitle">Untitled meeting</h2>
+              </div>
+              <span class="recording-state" id="recordingState">Idle</span>
+            </div>
+
+            <div class="title-row">
+              <input id="titleInput" type="text" value="Founder call" aria-label="Meeting title" />
+              <span id="timer">00:00</span>
+            </div>
+
+            <div class="preview-frame">
+              <video id="preview" autoplay muted playsinline></video>
+              <div class="preview-empty" id="previewEmpty">
+                <span></span>
+                <strong>Choose a window to start recording</strong>
+                <p>Mic, screen, and browser-supported system audio are captured locally.</p>
+              </div>
+            </div>
+
+            <div class="controls">
+              <div class="segmented" role="group" aria-label="Audio mode">
+                <button data-mode="mic" class="mode-button">Mic</button>
+                <button data-mode="both" class="mode-button active">Mic + screen</button>
+                <button data-mode="system" class="mode-button">Screen only</button>
+              </div>
+              <button class="record-button" id="recordButton">
+                <span></span>
+                Record
+              </button>
+              <button class="ghost danger" id="stopButton" disabled>Stop</button>
+            </div>
+            <p class="hint" id="captureHint">On Mac, true system-wide audio still needs a desktop helper. This V1 captures what the browser can provide.</p>
+          </section>
+
+          <aside class="intelligence-panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyeless-label">Intelligence</span>
+                <h2>Transcript and AI notes</h2>
+              </div>
+            </div>
+            <textarea id="transcriptInput" placeholder="Paste a transcript here, or record first and add transcript notes after. Timestamp lines like [00:12] This was said."></textarea>
+            <div class="inline-actions">
+              <button class="primary" id="saveTranscriptButton">Save transcript</button>
+              <button class="ghost" id="summaryButton">Draft summary</button>
+            </div>
+            <div class="notes-output" id="notesOutput">Select or record a meeting to begin.</div>
+          </aside>
+        </section>
+
+        <section class="detail-grid">
+          <section class="library-panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyeless-label">Library</span>
+                <h2>Recordings</h2>
+              </div>
+              <span id="recordingCount">0 saved</span>
+            </div>
+            <div class="table" id="recordingsTable"></div>
+          </section>
+
+          <section class="chat-panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyeless-label">Ask</span>
+                <h2>Meeting chat</h2>
+              </div>
+            </div>
+            <div class="selected-video">
+              <video id="player" controls playsinline></video>
+              <p id="selectedMeta">No recording selected.</p>
+            </div>
+            <div class="chat-log" id="chatLog"></div>
+            <form class="chat-form" id="chatForm">
+              <input id="questionInput" type="text" placeholder="Ask what happened, action items, or where a topic came up..." />
+              <button class="primary" type="submit">Ask</button>
+            </form>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

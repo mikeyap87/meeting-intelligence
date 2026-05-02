@@ -1,0 +1,15 @@
+{
+  "name": "meeting-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first AI meeting recorder prototype built for Codex.",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
