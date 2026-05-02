@@ -94,7 +94,10 @@ function safeDecode(value, fallback = "") {
 }
 
 function extensionFor(mime = "") {
-  if (mime.includes("mp4")) return "mp4";
+  if (mime.includes("wav")) return "wav";
+  if (mime.includes("mpeg") || mime.includes("mp3")) return "mp3";
+  if (mime.includes("mp4") || mime.includes("m4a")) return "mp4";
+  if (mime.includes("ogg")) return "ogg";
   return "webm";
 }
 
