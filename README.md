@@ -28,15 +28,18 @@ npm run check
 - Local recording library.
 - Local playback from `artifacts/recordings`.
 - Transcript paste/import.
+- Optional OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
 - Local summary, action-item, and topic search assistant.
 
 ## What Is Not Live Yet
 
 - Native desktop recorder.
 - True Mac system-wide audio helper.
-- Automatic transcription through Groq/OpenAI.
+- Live automatic transcription provider call.
 - Cloud storage.
 - Public share links.
 - Team auth.
 
-Those are intentionally delayed until the local core recorder is proven.
+Automatic transcription is wired but intentionally disabled until `OPENAI_API_KEY` is added to a local `.env`.
+
+Those cloud/provider steps stay approval-gated until the local core recorder is proven.

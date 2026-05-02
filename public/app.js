@@ -5,6 +5,8 @@ const state = {
   startedAt: 0,
   timerId: null,
   chunks: [],
+  sourceLabel: "Browser capture",
+  pendingTranscript: "",
   selectedId: null,
   recordings: []
 };
@@ -18,10 +20,13 @@ const el = {
   preview: document.querySelector("#preview"),
   previewEmpty: document.querySelector("#previewEmpty"),
   recordButton: document.querySelector("#recordButton"),
+  pipelineTestButton: document.querySelector("#pipelineTestButton"),
   stopButton: document.querySelector("#stopButton"),
   recordingState: document.querySelector("#recordingState"),
+  captureMessage: document.querySelector("#captureMessage"),
   transcriptInput: document.querySelector("#transcriptInput"),
   saveTranscriptButton: document.querySelector("#saveTranscriptButton"),
+  autoTranscribeButton: document.querySelector("#autoTranscribeButton"),
   summaryButton: document.querySelector("#summaryButton"),
   notesOutput: document.querySelector("#notesOutput"),
   recordingsTable: document.querySelector("#recordingsTable"),
@@ -48,6 +53,11 @@ function formatBytes(bytes) {
 
 function setRecorderState(label) {
   el.recordingState.textContent = label;
+}
+
+function setCaptureMessage(message, tone = "") {
+  el.captureMessage.textContent = message;
+  el.captureMessage.className = `capture-message ${tone}`.trim();
 }
 
 async function captureStream(mode) {
@@ -102,13 +112,20 @@ function chooseMimeType() {
 
 async function startRecording() {
   if (!navigator.mediaDevices?.getDisplayMedia) {
-    alert("This browser cannot record screen/window video. Try Chrome or Edge.");
+    setCaptureMessage("This browser cannot record screen/window video. Try Chrome or Edge, or use Run local test to verify the save pipeline.", "bad");
     return;
   }
 
-  state.chunks = [];
   setRecorderState("Starting");
+  setCaptureMessage("Opening the browser screen picker. Choose a window or screen to record.");
   const stream = await captureStream(state.audioMode);
+  beginRecording(stream, { sourceLabel: "Browser capture" });
+}
+
+function beginRecording(stream, { sourceLabel, transcriptAfterUpload = "" }) {
+  state.chunks = [];
+  state.sourceLabel = sourceLabel;
+  state.pendingTranscript = transcriptAfterUpload;
   state.mediaStream = stream;
   el.preview.srcObject = stream;
   el.previewEmpty.style.display = "none";
@@ -128,8 +145,10 @@ async function startRecording() {
   recorder.start(1000);
 
   el.recordButton.disabled = true;
+  el.pipelineTestButton.disabled = true;
   el.stopButton.disabled = false;
   setRecorderState("Recording");
+  setCaptureMessage(`${sourceLabel} is recording locally. Stop when ready.`, "good");
 }
 
 async function stopRecording() {
@@ -137,10 +156,12 @@ async function stopRecording() {
   setRecorderState("Saving");
   state.recorder.stop();
   clearInterval(state.timerId);
+  clearInterval(state.mediaStream?._drawTimer);
   const tracks = state.mediaStream?._sourceTracks || state.mediaStream?.getTracks() || [];
   tracks.forEach((track) => track.stop());
   state.mediaStream?._audioContext?.close?.();
   el.recordButton.disabled = false;
+  el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
 }
 
@@ -151,7 +172,7 @@ async function uploadRecording() {
   const title = el.titleInput.value.trim() || "Untitled meeting";
   const params = new URLSearchParams({
     title,
-    sourceLabel: "Browser capture",
+    sourceLabel: state.sourceLabel,
     durationMs: String(durationMs)
   });
 
@@ -162,14 +183,90 @@ async function uploadRecording() {
   });
   if (!response.ok) {
     setRecorderState("Upload failed");
-    alert("Recording saved in memory but could not upload to local library.");
+    setCaptureMessage("Recording was created but could not save to the local library.", "bad");
     return;
   }
   const { recording } = await response.json();
+  if (state.pendingTranscript) {
+    await fetch(`/api/recordings/${recording.id}/transcript`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ transcript: state.pendingTranscript })
+    });
+    state.pendingTranscript = "";
+  }
   await loadRecordings(recording.id);
   setRecorderState("Saved");
+  setCaptureMessage("Recording saved locally and selected in the library.", "good");
   el.preview.srcObject = null;
   el.previewEmpty.style.display = "grid";
+}
+
+function createPipelineTestStream() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d");
+  const started = Date.now();
+
+  function draw() {
+    const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+    ctx.fillStyle = "#07090a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#102d2a";
+    ctx.fillRect(0, 0, canvas.width, 96);
+    ctx.fillStyle = "#58d6c7";
+    ctx.beginPath();
+    ctx.arc(96, 360, 42 + Math.sin(Date.now() / 180) * 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f4f0e8";
+    ctx.font = "700 48px system-ui, sans-serif";
+    ctx.fillText("Meeting Intelligence local test", 160, 338);
+    ctx.font = "400 30px system-ui, sans-serif";
+    ctx.fillStyle = "#b9c1c3";
+    ctx.fillText(`Recorder pipeline running: ${elapsed}s`, 160, 390);
+    ctx.fillStyle = "#e5b86b";
+    ctx.fillText("This verifies record -> save -> playback -> transcript -> chat.", 160, 448);
+  }
+
+  draw();
+  const drawTimer = setInterval(draw, 120);
+  const stream = canvas.captureStream(30);
+  const audioContext = new AudioContext();
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const destination = audioContext.createMediaStreamDestination();
+  oscillator.frequency.value = 440;
+  gain.gain.value = 0.025;
+  oscillator.connect(gain);
+  gain.connect(destination);
+  oscillator.start();
+  stream.addTrack(destination.stream.getAudioTracks()[0]);
+  stream._sourceTracks = stream.getTracks();
+  stream._audioContext = audioContext;
+  stream._drawTimer = drawTimer;
+  return stream;
+}
+
+async function runPipelineTest() {
+  if (!window.MediaRecorder) {
+    setCaptureMessage("This browser does not support MediaRecorder, so the local recorder cannot run here.", "bad");
+    return;
+  }
+  el.titleInput.value = "Recorder pipeline test";
+  el.recordingTitle.textContent = "Recorder pipeline test";
+  const transcript = [
+    "[00:01] We are testing the local meeting recorder pipeline.",
+    "[00:02] The next action is to connect automatic transcription.",
+    "[00:03] Follow up by building the desktop helper for Mac system audio."
+  ].join("\n");
+  beginRecording(createPipelineTestStream(), {
+    sourceLabel: "Local self-test",
+    transcriptAfterUpload: transcript
+  });
+  setTimeout(() => {
+    void stopRecording();
+  }, 3400);
 }
 
 async function loadRecordings(selectId = state.selectedId) {
@@ -228,6 +325,27 @@ async function saveTranscript() {
   await loadRecordings(data.recording.id);
 }
 
+async function autoTranscribe() {
+  if (!state.selectedId) {
+    setCaptureMessage("Record or select a meeting before running automatic transcription.", "bad");
+    return;
+  }
+  el.autoTranscribeButton.disabled = true;
+  el.notesOutput.textContent = "Transcription requested. If OPENAI_API_KEY is configured locally, this will call OpenAI; otherwise it will stay local and explain what is missing.";
+  const response = await fetch(`/api/recordings/${state.selectedId}/transcribe`, {
+    method: "POST"
+  });
+  const data = await response.json();
+  el.autoTranscribeButton.disabled = false;
+  if (!response.ok) {
+    el.notesOutput.textContent = data.error || "Automatic transcription is not connected yet.";
+    setCaptureMessage("Automatic transcription did not run. The local recorder still works.", "bad");
+    return;
+  }
+  await loadRecordings(data.recording.id);
+  setCaptureMessage("Automatic transcription completed and the meeting notes were refreshed.", "good");
+}
+
 async function ask(question) {
   if (!state.selectedId) return alert("Record or select a meeting first.");
   const response = await fetch(`/api/recordings/${state.selectedId}/chat`, {
@@ -275,8 +393,16 @@ el.titleInput.addEventListener("input", () => {
 el.recordButton.addEventListener("click", () => startRecording().catch((error) => {
   setRecorderState("Idle");
   el.recordButton.disabled = false;
+  el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
-  alert(error.message || "Could not start recording.");
+  setCaptureMessage(error.message || "Could not start recording.", "bad");
+}));
+el.pipelineTestButton.addEventListener("click", () => runPipelineTest().catch((error) => {
+  setRecorderState("Idle");
+  el.recordButton.disabled = false;
+  el.pipelineTestButton.disabled = false;
+  el.stopButton.disabled = true;
+  setCaptureMessage(error.message || "The local recorder test failed.", "bad");
 }));
 el.stopButton.addEventListener("click", stopRecording);
 el.refreshButton.addEventListener("click", () => loadRecordings());
@@ -290,6 +416,11 @@ el.newMeetingButton.addEventListener("click", () => {
   el.player.removeAttribute("src");
 });
 el.saveTranscriptButton.addEventListener("click", saveTranscript);
+el.autoTranscribeButton.addEventListener("click", () => autoTranscribe().catch((error) => {
+  el.autoTranscribeButton.disabled = false;
+  el.notesOutput.textContent = error.message || "Automatic transcription failed.";
+  setCaptureMessage("Automatic transcription failed. The recording remains saved locally.", "bad");
+}));
 el.summaryButton.addEventListener("click", () => ask("Summarize this meeting"));
 el.chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();

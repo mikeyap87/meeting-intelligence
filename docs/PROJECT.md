@@ -19,6 +19,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Local recording upload into `artifacts/recordings`.
 - Local recording library and playback.
 - Transcript paste/import with timestamp parsing.
+- Optional server-side OpenAI transcription when a local `OPENAI_API_KEY` exists.
 - Local assistant for summaries, action items, and topic lookup.
 
 ## Stack And Architecture
@@ -28,7 +29,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Recording metadata in `data/recordings.json`.
 - Recording media files in `artifacts/recordings`.
 
-No external services are required in V1.
+No external services are required in V1. Automatic transcription is present but disabled unless a local `.env` provides `OPENAI_API_KEY`.
 
 ## Local Setup
 
@@ -62,10 +63,12 @@ App UI: working locally.
 
 Core goal: first local browser recorder and meeting library are implemented.
 
-Still blocked: automatic transcription and native Mac system audio need the next phase.
+Still blocked: live automatic transcription needs a local key, and native Mac system audio needs the desktop-helper phase.
+
+Automatic transcription plumbing exists, but it has not made a live provider call in this checkpoint because no local key is configured.
 
 ## Next Priorities
 
 1. Browser-test recording on this Mac with mic and screen capture.
-2. Add automatic transcription through an approval-gated provider.
+2. Add a local `.env` with `OPENAI_API_KEY`, then run one short approved transcription smoke test.
 3. Build a Tauri desktop companion only after the browser recorder proves the product flow.

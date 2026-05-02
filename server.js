@@ -9,11 +9,29 @@ const PUBLIC_DIR = join(ROOT, "public");
 const DATA_DIR = join(ROOT, "data");
 const RECORDINGS_DIR = join(ROOT, "artifacts", "recordings");
 const DB_PATH = join(DATA_DIR, "recordings.json");
+
+loadLocalEnv();
+
 const PORT = Number(process.env.PORT || 5217);
 const HOST = process.env.HOST || "127.0.0.1";
 
 mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync(RECORDINGS_DIR, { recursive: true });
+
+function loadLocalEnv() {
+  const envPath = join(ROOT, ".env");
+  if (!existsSync(envPath)) return;
+  const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
+    const index = trimmed.indexOf("=");
+    const key = trimmed.slice(0, index).trim();
+    const raw = trimmed.slice(index + 1).trim();
+    if (!key || process.env[key] != null) continue;
+    process.env[key] = raw.replace(/^["']|["']$/g, "");
+  }
+}
 
 function readDb() {
   if (!existsSync(DB_PATH)) return { recordings: [] };
@@ -120,6 +138,17 @@ function toTranscriptSegments(text) {
   });
 }
 
+function transcriptTextFromOpenAi(data) {
+  if (typeof data?.text === "string" && data.text.trim()) return data.text.trim();
+  if (Array.isArray(data?.segments)) {
+    return data.segments
+      .map((segment) => `[${formatTime(segment.start || 0)}] ${String(segment.text || "").trim()}`)
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
 function formatTime(seconds) {
   const safe = Math.max(0, Math.floor(seconds || 0));
   const h = Math.floor(safe / 3600);
@@ -218,6 +247,66 @@ function getRecording(id) {
   return { db, recording: db.recordings.find((item) => item.id === id) };
 }
 
+async function transcribeRecording(recording) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    const error = new Error("OPENAI_API_KEY is not configured. Add it to local .env before running automatic transcription.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const filePath = join(RECORDINGS_DIR, recording.file);
+  if (!existsSync(filePath)) {
+    const error = new Error("Recording file is missing from local storage.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const size = statSync(filePath).size;
+  if (size > 25 * 1024 * 1024) {
+    const error = new Error("Recording is larger than the 25 MB transcription limit. Shorten it or add chunking first.");
+    error.statusCode = 413;
+    throw error;
+  }
+
+  const model = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
+  const bytes = readFileSync(filePath);
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: recording.mimeType || "video/webm" }), recording.file);
+  form.append("model", model);
+  form.append("language", process.env.OPENAI_TRANSCRIPTION_LANGUAGE || "en");
+  form.append("temperature", "0");
+  form.append("response_format", model === "whisper-1" ? "verbose_json" : "json");
+  if (model === "whisper-1") form.append("timestamp_granularities[]", "segment");
+
+  const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form
+  });
+  const payloadText = await response.text();
+  let payload = null;
+  try {
+    payload = payloadText ? JSON.parse(payloadText) : null;
+  } catch {
+    payload = { text: payloadText };
+  }
+  if (!response.ok) {
+    const message = payload?.error?.message || payloadText || `OpenAI transcription failed with ${response.status}`;
+    const error = new Error(message);
+    error.statusCode = response.status;
+    throw error;
+  }
+
+  const transcript = transcriptTextFromOpenAi(payload);
+  if (!transcript) {
+    const error = new Error("Transcription completed but no text was returned.");
+    error.statusCode = 502;
+    throw error;
+  }
+  return transcript;
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || `${HOST}:${PORT}`}`);
   const pathname = url.pathname;
@@ -248,6 +337,29 @@ const server = createServer(async (req, res) => {
         : "Transcript not imported yet.";
       writeDb(db);
       return sendJson(res, 200, { recording });
+    }
+
+    const transcribeMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/transcribe$/);
+    if (req.method === "POST" && transcribeMatch) {
+      const { db, recording } = getRecording(transcribeMatch[1]);
+      if (!recording) return sendJson(res, 404, { error: "Recording not found" });
+      recording.status = "transcribing";
+      writeDb(db);
+      try {
+        const transcript = await transcribeRecording(recording);
+        recording.transcriptText = transcript;
+        recording.transcriptSegments = toTranscriptSegments(transcript);
+        recording.status = "ready";
+        recording.notes = answerFromTranscript(recording, "summary");
+        recording.failureReason = "";
+        writeDb(db);
+        return sendJson(res, 200, { recording });
+      } catch (error) {
+        recording.status = "recorded";
+        recording.failureReason = error.message;
+        writeDb(db);
+        return sendJson(res, error.statusCode || 500, { error: error.message, recording });
+      }
     }
 
     const chatMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/chat$/);

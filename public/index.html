@@ -75,9 +75,11 @@
                 <span></span>
                 Record
               </button>
+              <button class="ghost" id="pipelineTestButton">Run local test</button>
               <button class="ghost danger" id="stopButton" disabled>Stop</button>
             </div>
             <p class="hint" id="captureHint">On Mac, true system-wide audio still needs a desktop helper. This V1 captures what the browser can provide.</p>
+            <div class="capture-message" id="captureMessage" role="status">Ready to test real capture or run a local pipeline check.</div>
           </section>
 
           <aside class="intelligence-panel">
@@ -90,6 +92,7 @@
             <textarea id="transcriptInput" placeholder="Paste a transcript here, or record first and add transcript notes after. Timestamp lines like [00:12] This was said."></textarea>
             <div class="inline-actions">
               <button class="primary" id="saveTranscriptButton">Save transcript</button>
+              <button class="ghost" id="autoTranscribeButton">Auto-transcribe</button>
               <button class="ghost" id="summaryButton">Draft summary</button>
             </div>
             <div class="notes-output" id="notesOutput">Select or record a meeting to begin.</div>
