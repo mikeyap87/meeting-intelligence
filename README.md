@@ -93,6 +93,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Session status card for active/saved recordings.
 - Library search, filters, rename, archive, delete confirmation, and Markdown notes export.
 - Library multi-select with Shift-click ranges and Command/Ctrl-click toggles for deleting several recordings at once.
+- Select visible, clear selection, and bulk archive/restore for faster library cleanup.
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
 - Selected-recording transcription readiness status before provider calls.

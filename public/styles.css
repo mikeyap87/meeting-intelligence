@@ -911,7 +911,7 @@ textarea {
 
 .library-tools {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 150px repeat(4, minmax(92px, auto)) auto;
+  grid-template-columns: minmax(220px, 1fr) 150px repeat(6, minmax(80px, auto)) auto;
   gap: 8px;
   align-items: center;
   margin: 12px 0;

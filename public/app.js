@@ -97,6 +97,8 @@ const el = {
   recordingCount: document.querySelector("#recordingCount"),
   librarySearchInput: document.querySelector("#librarySearchInput"),
   libraryFilterSelect: document.querySelector("#libraryFilterSelect"),
+  selectVisibleButton: document.querySelector("#selectVisibleButton"),
+  clearSelectionButton: document.querySelector("#clearSelectionButton"),
   renameRecordingButton: document.querySelector("#renameRecordingButton"),
   exportRecordingButton: document.querySelector("#exportRecordingButton"),
   archiveRecordingButton: document.querySelector("#archiveRecordingButton"),
@@ -877,14 +879,34 @@ function renderRecordings() {
 
 function renderLibrarySelectionSummary() {
   const count = state.selectedIds.size;
+  const selected = selectedLibraryRecordings();
+  const allSelectedArchived = selected.length > 0 && selected.every((recording) => recording.archived);
   if (el.selectionSummary) {
     el.selectionSummary.textContent = count === 1 ? "1 selected" : `${count} selected`;
   }
   if (el.deleteRecordingButton) {
     el.deleteRecordingButton.textContent = count > 1 ? `Delete ${count}` : "Delete";
   }
+  if (el.archiveRecordingButton) {
+    const baseLabel = allSelectedArchived ? "Restore" : "Archive";
+    el.archiveRecordingButton.textContent = count > 1 ? `${baseLabel} ${count}` : baseLabel;
+  }
   if (el.renameRecordingButton) el.renameRecordingButton.disabled = count > 1;
   if (el.exportRecordingButton) el.exportRecordingButton.disabled = count > 1;
+}
+
+function selectVisibleRecordings() {
+  const visibleRecordings = filteredRecordings();
+  state.selectedIds = new Set(visibleRecordings.map((recording) => recording.id));
+  const first = visibleRecordings[0];
+  if (first) selectRecording(first.id, { preserveMultiSelection: true });
+  else renderRecordings();
+}
+
+function clearLibrarySelection() {
+  state.selectedIds = new Set();
+  state.lastSelectedLibraryId = null;
+  renderRecordings();
 }
 
 function handleLibraryRowClick(id, event = {}) {
@@ -1072,11 +1094,39 @@ async function renameSelectedRecording() {
 }
 
 async function archiveSelectedRecording() {
-  const recording = selectedRecording();
-  if (!recording) return alert("Select a recording first.");
-  const archived = !recording.archived;
-  await updateRecording(recording.id, { archived });
-  setCaptureMessage(archived ? "Recording archived. It is hidden from the Active filter." : "Recording restored to Active.", "good");
+  const recordings = selectedLibraryRecordings();
+  if (!recordings.length) return alert("Select one or more recordings first.");
+  const shouldRestore = recordings.every((recording) => recording.archived);
+  const archived = !shouldRestore;
+  el.archiveRecordingButton.disabled = true;
+  const failures = [];
+  for (const recording of recordings) {
+    try {
+      const response = await fetch(`/api/recordings/${recording.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ archived })
+      });
+      const data = await response.json();
+      if (!response.ok) failures.push(data.error || `Could not update "${recording.title}".`);
+    } catch (error) {
+      failures.push(error.message || `Could not update "${recording.title}".`);
+    }
+  }
+  el.archiveRecordingButton.disabled = false;
+  if (failures.length) {
+    await loadRecordings(state.selectedId);
+    return alert(`Some recordings could not be updated:\n\n${failures.join("\n")}`);
+  }
+  state.selectedIds = new Set();
+  state.lastSelectedLibraryId = null;
+  await loadRecordings(state.selectedId);
+  setCaptureMessage(
+    archived
+      ? `${recordings.length === 1 ? "Recording" : `${recordings.length} recordings`} archived.`
+      : `${recordings.length === 1 ? "Recording" : `${recordings.length} recordings`} restored.`,
+    "good"
+  );
 }
 
 async function deleteSelectedRecording() {
@@ -1554,6 +1604,8 @@ el.autoTranscribeToggle.addEventListener("change", () => {
 });
 el.librarySearchInput.addEventListener("input", renderRecordings);
 el.libraryFilterSelect.addEventListener("change", renderRecordings);
+el.selectVisibleButton.addEventListener("click", selectVisibleRecordings);
+el.clearSelectionButton.addEventListener("click", clearLibrarySelection);
 el.renameRecordingButton.addEventListener("click", () => renameSelectedRecording().catch((error) => alert(error.message)));
 el.archiveRecordingButton.addEventListener("click", () => archiveSelectedRecording().catch((error) => alert(error.message)));
 el.deleteRecordingButton.addEventListener("click", () => deleteSelectedRecording().catch((error) => alert(error.message)));
