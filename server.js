@@ -1053,6 +1053,10 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { recordings: readDb().recordings });
     }
 
+    if (req.method === "POST" && pathname === "/api/recordings/upload") {
+      return handleUpload(req, res, url);
+    }
+
     const recordingMatch = pathname.match(/^\/api\/recordings\/([^/]+)$/);
     if (recordingMatch) {
       const { db, recording } = getRecording(recordingMatch[1]);
@@ -1073,10 +1077,6 @@ const server = createServer(async (req, res) => {
         writeDb(db);
         return sendJson(res, 200, { ok: true });
       }
-    }
-
-    if (req.method === "POST" && pathname === "/api/recordings/upload") {
-      return handleUpload(req, res, url);
     }
 
     const transcriptMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/transcript$/);
