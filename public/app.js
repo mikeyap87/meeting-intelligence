@@ -9,6 +9,7 @@ const state = {
   pendingTranscript: "",
   selectedId: null,
   recordings: [],
+  desktopTargets: [],
   settings: {
     transcriptionLimitBytes: 25 * 1024 * 1024
   }
@@ -32,6 +33,9 @@ const el = {
   uploadMessage: document.querySelector("#uploadMessage"),
   settingsStatus: document.querySelector("#settingsStatus"),
   helperStatus: document.querySelector("#helperStatus"),
+  desktopTargetSelect: document.querySelector("#desktopTargetSelect"),
+  desktopDurationInput: document.querySelector("#desktopDurationInput"),
+  refreshTargetsButton: document.querySelector("#refreshTargetsButton"),
   startDesktopButton: document.querySelector("#startDesktopButton"),
   storageStatus: document.querySelector("#storageStatus"),
   transcriptInput: document.querySelector("#transcriptInput"),
@@ -81,6 +85,15 @@ function sourceTypeLabel(recording) {
   if (type === "desktop") return "Desktop helper";
   if (type === "upload") return "Upload";
   return recording.sourceLabel || "Browser";
+}
+
+function desktopTargetKey(target) {
+  return `${target.type}:${target.id}`;
+}
+
+function selectedDesktopTarget() {
+  const value = el.desktopTargetSelect?.value || "";
+  return state.desktopTargets.find((target) => desktopTargetKey(target) === value) || null;
 }
 
 function noteItemText(item) {
@@ -414,7 +427,8 @@ function selectRecording(id) {
   if (!recording) return;
   state.selectedId = id;
   el.player.src = `/recordings/${recording.file}`;
-  el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
+  const target = recording.captureTarget ? ` / ${recording.captureTarget}` : "";
+  el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)}${target} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
   el.transcriptInput.value = recording.transcriptText || "";
   el.notesOutput.textContent = notesText(recording);
   el.recordingTitle.textContent = recording.title;
@@ -477,18 +491,33 @@ async function generateNotes() {
 }
 
 async function startDesktopRecording() {
+  const target = selectedDesktopTarget();
+  if (!target) {
+    el.helperStatus.textContent = "Choose a display or window first.";
+    return;
+  }
   const title = el.titleInput.value.trim() || "Desktop test";
+  const duration = Math.min(300, Math.max(5, Number(el.desktopDurationInput.value || 30)));
   el.startDesktopButton.disabled = true;
-  el.helperStatus.textContent = "Starting 30s desktop helper test...";
+  el.refreshTargetsButton.disabled = true;
+  el.helperStatus.textContent = `Starting ${duration}s helper recording...`;
   const response = await fetch("/api/desktop/record/start", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ title, duration: 30, sourceApp: "Desktop helper" })
+    body: JSON.stringify({
+      title,
+      duration,
+      sourceApp: target.appName || target.type,
+      targetType: target.type,
+      targetId: target.id,
+      captureTarget: target.name
+    })
   });
   const data = await response.json();
   if (!response.ok) {
     el.helperStatus.textContent = data.error || "Desktop helper could not start.";
     el.startDesktopButton.disabled = false;
+    el.refreshTargetsButton.disabled = false;
     return;
   }
   await pollDesktopJob();
@@ -504,16 +533,20 @@ async function pollDesktopJob() {
     el.helperStatus.textContent = `${job.status}${latestLog ? ` / ${latestLog.slice(0, 90)}` : ""}`;
     if (job.status === "completed") {
       el.startDesktopButton.disabled = false;
+      el.refreshTargetsButton.disabled = false;
+      el.helperStatus.textContent = "Helper recording saved locally.";
       await loadRecordings();
       return;
     }
     if (job.status === "failed") {
       el.startDesktopButton.disabled = false;
+      el.refreshTargetsButton.disabled = false;
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   el.startDesktopButton.disabled = false;
+  el.refreshTargetsButton.disabled = false;
 }
 
 async function ask(question) {
@@ -542,6 +575,47 @@ async function loadSettingsStatus() {
       : "Helper ready / ScreenCaptureKit"
     : "Helper not installed yet";
   el.storageStatus.textContent = `${status.storage?.privacyMode || "local"} / ${status.openai?.configured ? "provider gated" : "no provider key"}`;
+  if (status.desktopHelper?.ready) {
+    await loadDesktopTargets();
+  }
+}
+
+async function loadDesktopTargets() {
+  if (!el.desktopTargetSelect) return;
+  const previous = el.desktopTargetSelect.value;
+  el.refreshTargetsButton.disabled = true;
+  el.desktopTargetSelect.innerHTML = `<option value="">Loading targets...</option>`;
+  try {
+    const response = await fetch("/api/desktop/targets");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load desktop targets.");
+    const targets = data.targets || [];
+    state.desktopTargets = targets;
+    if (!targets.length) {
+      el.desktopTargetSelect.innerHTML = `<option value="">No targets found</option>`;
+      return;
+    }
+    const displayOptions = targets
+      .filter((target) => target.type === "display")
+      .map((target) => `<option value="${escapeHtml(desktopTargetKey(target))}">${escapeHtml(target.name)} (${target.width}x${target.height})</option>`);
+    const windowOptions = targets
+      .filter((target) => target.type === "window")
+      .map((target) => `<option value="${escapeHtml(desktopTargetKey(target))}">${escapeHtml(target.name)} (${target.width}x${target.height})</option>`);
+    el.desktopTargetSelect.innerHTML = [
+      displayOptions.length ? `<optgroup label="Displays">${displayOptions.join("")}</optgroup>` : "",
+      windowOptions.length ? `<optgroup label="Windows">${windowOptions.join("")}</optgroup>` : ""
+    ].join("");
+    if (previous && targets.some((target) => desktopTargetKey(target) === previous)) {
+      el.desktopTargetSelect.value = previous;
+    }
+    const count = targets.filter((target) => target.type === "window").length;
+    el.helperStatus.textContent = `Helper ready / ${count} windows available`;
+  } catch (error) {
+    el.desktopTargetSelect.innerHTML = `<option value="">Targets unavailable</option>`;
+    el.helperStatus.textContent = error.message || "Desktop targets unavailable.";
+  } finally {
+    el.refreshTargetsButton.disabled = false;
+  }
 }
 
 function renderChat(recording) {
@@ -612,8 +686,10 @@ el.uploadButton.addEventListener("click", () => uploadSelectedFile().catch((erro
 }));
 el.startDesktopButton.addEventListener("click", () => startDesktopRecording().catch((error) => {
   el.startDesktopButton.disabled = false;
+  el.refreshTargetsButton.disabled = false;
   el.helperStatus.textContent = error.message || "Desktop helper failed.";
 }));
+el.refreshTargetsButton.addEventListener("click", () => loadDesktopTargets());
 el.autoTranscribeButton.addEventListener("click", () => autoTranscribe().catch((error) => {
   el.autoTranscribeButton.disabled = false;
   el.notesOutput.textContent = error.message || "Automatic transcription failed.";

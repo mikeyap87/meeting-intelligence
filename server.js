@@ -131,6 +131,9 @@ function normalizeRecording(recording) {
     ...recording,
     sourceType,
     sourceApp: recording.sourceApp || "",
+    captureTarget: recording.captureTarget || "",
+    targetType: recording.targetType || "",
+    targetId: recording.targetId || "",
     transcriptionStatus: recording.transcriptionStatus || (recording.transcriptSegments?.length ? "ready" : "none"),
     structuredNotes: coerceStructuredNotes(recording.structuredNotes),
     failureReason: recording.failureReason || "",
@@ -374,13 +377,16 @@ async function answerWithOpenAi(recording, question) {
   return answer.trim() || answerFromTranscript(recording, question);
 }
 
-function createRecordingRecord({ title, sourceLabel, durationMs, sizeBytes, mimeType, file, sourceType, sourceApp }) {
+function createRecordingRecord({ title, sourceLabel, durationMs, sizeBytes, mimeType, file, sourceType, sourceApp, captureTarget, targetType, targetId }) {
   return {
     id: randomUUID(),
     title,
     sourceLabel,
     sourceType,
     sourceApp: sourceApp || "",
+    captureTarget: captureTarget || "",
+    targetType: targetType || "",
+    targetId: targetId || "",
     createdAt: new Date().toISOString(),
     durationMs: Number(durationMs || 0),
     sizeBytes,
@@ -465,7 +471,50 @@ function settingsStatus() {
   };
 }
 
-function startDesktopRecordingJob({ title, duration, sourceApp }) {
+function runDesktopHelperJson(args) {
+  return new Promise((resolve, reject) => {
+    const scriptPath = join(ROOT, "script", "build_and_run.sh");
+    if (!existsSync(scriptPath)) {
+      const error = new Error("Desktop helper run script is missing.");
+      error.statusCode = 404;
+      reject(error);
+      return;
+    }
+
+    const child = spawn(scriptPath, args, {
+      cwd: ROOT,
+      env: process.env
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += String(chunk || "");
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += String(chunk || "");
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code !== 0) {
+        const error = new Error(stderr.trim() || stdout.trim() || "Desktop helper command failed.");
+        error.statusCode = 500;
+        reject(error);
+        return;
+      }
+      const jsonStart = stdout.indexOf("{");
+      const jsonText = jsonStart >= 0 ? stdout.slice(jsonStart) : stdout;
+      try {
+        resolve(JSON.parse(jsonText));
+      } catch {
+        const error = new Error("Desktop helper returned unreadable target data.");
+        error.statusCode = 502;
+        reject(error);
+      }
+    });
+  });
+}
+
+function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targetId, captureTarget }) {
   if (desktopJob?.status === "running") {
     const error = new Error("Desktop helper is already recording.");
     error.statusCode = 409;
@@ -485,21 +534,31 @@ function startDesktopRecordingJob({ title, duration, sourceApp }) {
     title,
     duration,
     sourceApp,
+    targetType,
+    targetId,
+    captureTarget,
     startedAt: new Date().toISOString(),
     finishedAt: "",
     exitCode: null,
     logs: []
   };
 
-  const child = spawn(scriptPath, [
+  const args = [
     "record",
     "--duration",
     String(duration),
     "--title",
     title,
     "--source-app",
-    sourceApp || ""
-  ], {
+    sourceApp || "",
+    "--target-type",
+    targetType || "display"
+  ];
+  if (targetId) {
+    args.push("--target-id", String(targetId));
+  }
+
+  const child = spawn(scriptPath, args, {
     cwd: ROOT,
     env: process.env
   });
@@ -607,13 +666,24 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { job: desktopJob });
     }
 
+    if (req.method === "GET" && pathname === "/api/desktop/targets") {
+      try {
+        return sendJson(res, 200, await runDesktopHelperJson(["targets"]));
+      } catch (error) {
+        return sendJson(res, error.statusCode || 500, { error: error.message, targets: [], displays: [], windows: [] });
+      }
+    }
+
     if (req.method === "POST" && pathname === "/api/desktop/record/start") {
       const body = await parseJson(req);
       const duration = Math.min(300, Math.max(5, Number(body.duration || 30)));
       const title = String(body.title || `Desktop test ${new Date().toLocaleString()}`).slice(0, 120);
       const sourceApp = String(body.sourceApp || "").slice(0, 80);
+      const targetType = ["display", "window"].includes(body.targetType) ? body.targetType : "display";
+      const targetId = body.targetId ? String(body.targetId).slice(0, 40) : "";
+      const captureTarget = String(body.captureTarget || "").slice(0, 160);
       try {
-        return sendJson(res, 202, { job: startDesktopRecordingJob({ title, duration, sourceApp }) });
+        return sendJson(res, 202, { job: startDesktopRecordingJob({ title, duration, sourceApp, targetType, targetId, captureTarget }) });
       } catch (error) {
         return sendJson(res, error.statusCode || 500, { error: error.message, job: desktopJob });
       }
@@ -675,7 +745,10 @@ const server = createServer(async (req, res) => {
         mimeType: String(body.mimeType || mimeForFilename(file)),
         file,
         sourceType: "desktop",
-        sourceApp: String(body.sourceApp || "")
+        sourceApp: String(body.sourceApp || ""),
+        captureTarget: String(body.captureTarget || ""),
+        targetType: String(body.targetType || ""),
+        targetId: body.targetId ? String(body.targetId) : ""
       });
       db.recordings.unshift(recording);
       writeDb(db);

@@ -22,7 +22,8 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Transcript paste/import with timestamp parsing.
 - Optional server-side OpenAI transcription when a local `OPENAI_API_KEY` exists.
 - OpenAI-powered structured notes and meeting chat when a local `OPENAI_API_KEY` exists.
-- SwiftPM desktop helper prototype using ScreenCaptureKit for native Mac capture.
+- SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
+- Dashboard target picker for selecting the whole display or a specific app window.
 
 ## Stack And Architecture
 
@@ -64,6 +65,12 @@ Run helper permission status:
 ./script/build_and_run.sh status
 ```
 
+List helper recording targets:
+
+```bash
+./script/build_and_run.sh targets
+```
+
 ## Important Decisions
 
 - Do not copy code from `albertshiney/utter_public`; that repo has no open-source license and says private license.
@@ -77,16 +84,16 @@ Run helper permission status:
 
 App UI: working locally.
 
-Core goal: first local browser recorder, meeting library, and opt-in transcription path are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, meeting library, and opt-in transcription path are implemented.
 
-Still blocked: real Mac desktop recording requires Screen Recording and Microphone permission confirmation on this Mac.
+Still blocked: packaging into a normal Mac app and a real meeting field test.
 
-Automatic transcription has passed a disposable OpenAI MP3 smoke test with the local env key loaded.
+Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded.
 
-Desktop helper builds through SwiftPM and is wired to register completed recordings through the local Node API.
+Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, and registers completed recordings through the local Node API.
 
 ## Next Priorities
 
-1. Grant macOS Screen Recording/Microphone permissions and run a 30-second desktop-helper recording.
-2. Transcribe that real desktop-helper recording and confirm audio quality.
-3. Package the helper/dashboard into a friendlier Mac app launch flow.
+1. Package the helper/dashboard into a friendlier Mac app launch flow.
+2. Add a cleaner recording session UX with countdown, active target display, and stop control.
+3. Run a real Zoom/Meet field test when an actual call is available.

@@ -2,7 +2,7 @@
 
 Local-first AI meeting recorder prototype built for Codex.
 
-This is our own implementation inspired by the public meeting-recorder idea, without copying that repo's private-licensed code. V1 runs locally, records a selected browser/window/screen through the browser, saves the recording into this project folder, and lets you paste/import a transcript for summary, action-item, and timestamp search.
+This is our own implementation inspired by the public meeting-recorder idea, without copying that repo's private-licensed code. V1 runs locally, records a selected browser/window/screen, saves the recording into this project folder, and lets you transcribe or import a transcript for summary, action-item, and timestamp search.
 
 ## Local URL
 
@@ -35,6 +35,12 @@ Check macOS permissions:
 ./script/build_and_run.sh status
 ```
 
+List recordable displays and windows:
+
+```bash
+./script/build_and_run.sh targets
+```
+
 Record a short desktop capture after granting Screen Recording and Microphone:
 
 ```bash
@@ -51,7 +57,8 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
-- SwiftPM desktop helper prototype using ScreenCaptureKit for native Mac capture.
+- SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
+- Dashboard target picker for display versus individual window recording.
 
 ## What Is Not Live Yet
 
@@ -62,6 +69,6 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 
 Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`.
 
-The desktop helper builds locally and can report permission readiness. Real desktop recording still depends on macOS Screen Recording and Microphone permissions.
+The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. Real meeting quality still depends on the selected app/window and clear speech.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.

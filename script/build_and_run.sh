@@ -19,6 +19,9 @@ case "$MODE" in
   status|run)
     "$APP_BINARY" status
     ;;
+  targets|list-targets)
+    "$APP_BINARY" targets
+    ;;
   record)
     shift
     "$APP_BINARY" record "$@"
@@ -40,7 +43,7 @@ case "$MODE" in
     echo "MeetingDesktopHelper built and status check completed."
     ;;
   *)
-    echo "usage: $0 [status|run|record|--debug|--logs|--telemetry|--verify]" >&2
+    echo "usage: $0 [status|run|targets|record|--debug|--logs|--telemetry|--verify]" >&2
     exit 2
     ;;
 esac

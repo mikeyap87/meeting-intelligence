@@ -49,7 +49,14 @@
           <div>
             <span class="eyeless-label">Desktop helper</span>
             <strong id="helperStatus">Checking helper...</strong>
-            <button class="ghost compact-action" id="startDesktopButton">Start 30s test</button>
+            <div class="helper-controls">
+              <select id="desktopTargetSelect" aria-label="Desktop recording target">
+                <option value="">Loading targets...</option>
+              </select>
+              <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Desktop recording duration in seconds" />
+              <button class="ghost compact-action" id="refreshTargetsButton">Refresh targets</button>
+              <button class="ghost compact-action" id="startDesktopButton">Start helper</button>
+            </div>
           </div>
           <div>
             <span class="eyeless-label">Storage</span>

@@ -8,3 +8,5 @@
 - Verified OpenAI transcription with a disposable generated MP3 smoke test.
 - Added local upload/transcribe UI, setup status, OpenAI structured notes, OpenAI-backed meeting chat, and desktop recording registration API.
 - Added a SwiftPM ScreenCaptureKit desktop-helper prototype plus project run script.
+- Added desktop-helper display/window target listing and dashboard target picker.
+- Verified selected-window local capture through the dashboard API.
