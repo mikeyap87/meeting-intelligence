@@ -547,17 +547,41 @@ function settingsStatus() {
   };
 }
 
+function desktopHelperBinaryPath() {
+  const candidates = [
+    join(ROOT, ".swiftpm-build", "arm64-apple-macosx", "debug", "MeetingDesktopHelper"),
+    join(ROOT, "desktop-helper", ".build", "arm64-apple-macosx", "debug", "MeetingDesktopHelper")
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) || "";
+}
+
+function desktopHelperCommand(args) {
+  const binaryPath = desktopHelperBinaryPath();
+  if (binaryPath) {
+    return {
+      command: binaryPath,
+      args
+    };
+  }
+
+  const scriptPath = join(ROOT, "script", "build_and_run.sh");
+  return {
+    command: scriptPath,
+    args
+  };
+}
+
 function runDesktopHelperJson(args) {
   return new Promise((resolve, reject) => {
-    const scriptPath = join(ROOT, "script", "build_and_run.sh");
-    if (!existsSync(scriptPath)) {
-      const error = new Error("Desktop helper run script is missing.");
+    const helper = desktopHelperCommand(args);
+    if (!existsSync(helper.command)) {
+      const error = new Error("Desktop helper executable is missing. Rebuild the helper before recording.");
       error.statusCode = 404;
       reject(error);
       return;
     }
 
-    const child = spawn(scriptPath, args, {
+    const child = spawn(helper.command, helper.args, {
       cwd: ROOT,
       env: process.env
     });
@@ -592,15 +616,15 @@ function runDesktopHelperJson(args) {
 
 function runDesktopHelperRaw(args) {
   return new Promise((resolve, reject) => {
-    const scriptPath = join(ROOT, "script", "build_and_run.sh");
-    if (!existsSync(scriptPath)) {
-      const error = new Error("Desktop helper run script is missing.");
+    const helper = desktopHelperCommand(args);
+    if (!existsSync(helper.command)) {
+      const error = new Error("Desktop helper executable is missing. Rebuild the helper before recording.");
       error.statusCode = 404;
       reject(error);
       return;
     }
 
-    const child = spawn(scriptPath, args, {
+    const child = spawn(helper.command, helper.args, {
       cwd: ROOT,
       env: process.env
     });
@@ -676,9 +700,9 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     throw error;
   }
 
-  const scriptPath = join(ROOT, "script", "build_and_run.sh");
-  if (!existsSync(scriptPath)) {
-    const error = new Error("Desktop helper run script is missing.");
+  const helper = desktopHelperCommand(["record"]);
+  if (!existsSync(helper.command)) {
+    const error = new Error("Desktop helper executable is missing. Rebuild the helper before recording.");
     error.statusCode = 404;
     throw error;
   }
@@ -702,7 +726,7 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
   if (existsSync(stopFile)) unlinkSync(stopFile);
 
   const args = [
-    "record",
+    ...helper.args,
     "--duration",
     String(duration),
     "--title",
@@ -718,7 +742,7 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     args.push("--target-id", String(targetId));
   }
 
-  const child = spawn(scriptPath, args, {
+  const child = spawn(helper.command, args, {
     cwd: ROOT,
     env: process.env
   });
