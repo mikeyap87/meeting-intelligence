@@ -180,6 +180,7 @@ button {
 }
 
 .system-strip > div,
+.setup-checklist,
 .upload-tray {
   min-width: 0;
   border: 1px solid var(--line-soft);
@@ -189,10 +190,59 @@ button {
 }
 
 .system-strip strong,
+.setup-checklist > div:first-child strong,
 .upload-tray strong {
   display: block;
   margin-top: 4px;
   overflow-wrap: anywhere;
+}
+
+.setup-checklist {
+  display: grid;
+  gap: 14px;
+}
+
+.checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.checklist-item {
+  min-width: 0;
+  min-height: 112px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 12px;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.checklist-item span {
+  width: fit-content;
+  border: 1px solid rgba(240, 107, 97, 0.35);
+  border-radius: 999px;
+  color: var(--danger);
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.checklist-item.ready span {
+  border-color: rgba(88, 214, 199, 0.35);
+  color: var(--teal);
+}
+
+.checklist-item strong {
+  font-size: 14px;
+}
+
+.checklist-item small {
+  color: var(--muted);
+  line-height: 1.35;
 }
 
 .compact-action {
@@ -690,7 +740,8 @@ textarea {
 
   .recorder-grid,
   .detail-grid,
-  .system-strip {
+  .system-strip,
+  .checklist-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -722,6 +773,8 @@ textarea {
   .chat-form,
   .title-row,
   .system-strip,
+  .setup-checklist,
+  .checklist-grid,
   .recorder-grid,
   .detail-grid,
   .capture-panel,

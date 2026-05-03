@@ -35,6 +35,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Standard Node.js HTTP server in `server.js`.
 - Static app UI in `public/index.html`, `public/styles.css`, and `public/app.js`.
 - SwiftPM desktop helper in `desktop-helper`.
+- SwiftPM native Mac app wrapper in `mac-app`.
 - Recording metadata in `data/recordings.json`.
 - Recording media files in `artifacts/recordings`.
 
@@ -59,6 +60,15 @@ Open:
 ```text
 http://127.0.0.1:5217
 ```
+
+Build and open the Mac app bundle:
+
+```bash
+./script/package_mac_app.sh
+open "dist/Meeting Intelligence.app"
+```
+
+The current Mac app bundle is local and ad-hoc signed. It is appropriate for personal use on this Mac, but it is not Developer ID signed or notarized for public distribution yet.
 
 Run checks:
 
@@ -97,17 +107,19 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, and opt-in transcription path are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path, launch-readiness checklist, and local Mac app wrapper are implemented.
 
-Still blocked: polished Mac app bundle/installer and a real meeting field test.
+Still blocked: Developer ID signing/notarization, portable installer packaging, long-recording chunking, and a real meeting field test.
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded.
 
 Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, has a dashboard-visible session state, and can be stopped early from the dashboard while still registering the saved MP4.
 
+Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and the dashboard reports 6/6 ready for local launch after target discovery completes.
+
 ## Next Priorities
 
-1. Add a first-run setup checklist for OpenAI key, Screen Recording permission, Microphone permission, and a sample helper test.
-2. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
+1. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
+2. Add an in-app field-test mode that walks through recording, stopping, transcribing, notes, and export in one guided flow.
 3. Run a real Zoom/Meet field test when an actual call is available.
-4. Package the dashboard/helper into a polished Mac app bundle after the local workflow feels dependable.
+4. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.

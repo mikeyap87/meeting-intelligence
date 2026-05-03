@@ -5,6 +5,7 @@ node_modules
 *.log
 .local-server.pid
 dist
+.mac-app-build
 desktop-helper/.build
 .swiftpm-build
 .swiftpm-module-cache

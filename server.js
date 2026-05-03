@@ -472,6 +472,12 @@ function settingsStatus() {
       ready: process.platform === "darwin" && existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
       command: "./script/build_and_run.sh record --duration 30 --title \"Desktop test\"",
       job: desktopJob
+    },
+    macApp: {
+      bundleExists: existsSync(join(ROOT, "dist", "Meeting Intelligence.app", "Contents", "MacOS", "Meeting Intelligence")),
+      bundlePath: join(ROOT, "dist", "Meeting Intelligence.app"),
+      packageCommand: "./script/package_mac_app.sh",
+      signing: "local-ad-hoc"
     }
   };
 }

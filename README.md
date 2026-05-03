@@ -15,7 +15,23 @@ This is our own implementation inspired by the public meeting-recorder idea, wit
 npm run dev
 ```
 
-Or double-click:
+## Mac App
+
+Build the local Mac app bundle:
+
+```bash
+./script/package_mac_app.sh
+```
+
+Then open:
+
+```bash
+open "dist/Meeting Intelligence.app"
+```
+
+The Mac app opens the dashboard in a native window and starts the local server when needed. This is a local ad-hoc signed app for personal use, not a notarized public installer yet.
+
+You can also double-click the simpler command launcher:
 
 ```text
 Meeting Intelligence.command
@@ -77,11 +93,13 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for display versus individual window recording.
 - Dashboard Start helper and Stop helper controls for native recordings.
+- Native Mac app wrapper with embedded dashboard window.
 - Double-click local launcher for the dashboard.
+- Launch-readiness checklist in the dashboard.
 
 ## What Is Not Live Yet
 
-- Polished Mac app bundle/installer.
+- Developer ID signing, notarization, and public installer packaging.
 - Cloud storage.
 - Public share links.
 - Team auth.
@@ -91,5 +109,7 @@ Automatic transcription is wired and has passed a disposable MP3 smoke test thro
 The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. It can now be stopped early from the dashboard and still finalize/register the recording. Real meeting quality still depends on the selected app/window and clear speech.
 
 The dashboard-driven recording flow now has a visible session state and has passed short local-only helper recording and early-stop smoke tests.
+
+The local Mac app bundle builds into `dist/Meeting Intelligence.app`, launches successfully, and shows the dashboard with a 6/6 local launch-readiness checklist on this Mac.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.

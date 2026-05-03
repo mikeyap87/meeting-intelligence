@@ -11,6 +11,14 @@ const state = {
   recordings: [],
   desktopTargets: [],
   desktopJobStartedAt: "",
+  setup: {
+    macApp: false,
+    storage: false,
+    openai: false,
+    helper: false,
+    targets: false,
+    sampleRecording: false
+  },
   preferences: {
     autoTranscribeAfterRecording: false
   },
@@ -37,6 +45,8 @@ const el = {
   uploadMessage: document.querySelector("#uploadMessage"),
   settingsStatus: document.querySelector("#settingsStatus"),
   helperStatus: document.querySelector("#helperStatus"),
+  setupScore: document.querySelector("#setupScore"),
+  setupChecklist: document.querySelector("#setupChecklist"),
   desktopTargetSelect: document.querySelector("#desktopTargetSelect"),
   desktopDurationInput: document.querySelector("#desktopDurationInput"),
   refreshTargetsButton: document.querySelector("#refreshTargetsButton"),
@@ -119,6 +129,53 @@ function updateSessionCard({ target = "No active recording", detail = "Choose a 
   el.sessionElapsed.textContent = formatDuration(elapsedMs);
   const percent = durationMs > 0 ? Math.min(100, Math.max(0, (elapsedMs / durationMs) * 100)) : 0;
   el.sessionProgress.style.width = `${percent}%`;
+}
+
+function renderSetupChecklist() {
+  if (!el.setupChecklist || !el.setupScore) return;
+  const items = [
+    {
+      key: "macApp",
+      label: "Mac app bundle",
+      detail: state.setup.macApp ? "Built in dist/Meeting Intelligence.app" : "Run package_mac_app.sh to create the app bundle"
+    },
+    {
+      key: "storage",
+      label: "Local storage",
+      detail: state.setup.storage ? "Recordings and metadata stay on this Mac" : "Local storage status unavailable"
+    },
+    {
+      key: "openai",
+      label: "OpenAI key",
+      detail: state.setup.openai ? "Transcription and notes are ready" : "Add OPENAI_API_KEY for transcription"
+    },
+    {
+      key: "helper",
+      label: "Desktop helper",
+      detail: state.setup.helper ? "Native capture helper is installed" : "Build the ScreenCaptureKit helper"
+    },
+    {
+      key: "targets",
+      label: "Capture targets",
+      detail: state.setup.targets ? "Displays/windows are available" : "Grant Screen Recording permission"
+    },
+    {
+      key: "sampleRecording",
+      label: "Smoke recording",
+      detail: state.setup.sampleRecording ? "At least one local recording exists" : "Run local test or helper test once"
+    }
+  ];
+  const readyCount = items.filter((item) => state.setup[item.key]).length;
+  el.setupScore.textContent = `${readyCount}/${items.length} ready for local launch`;
+  el.setupChecklist.innerHTML = items
+    .map((item) => `
+      <div class="checklist-item ${state.setup[item.key] ? "ready" : ""}">
+        <span>${state.setup[item.key] ? "Ready" : "Todo"}</span>
+        <strong>${escapeHtml(item.label)}</strong>
+        <small>${escapeHtml(item.detail)}</small>
+      </div>
+    `)
+    .join("");
 }
 
 function sourceTypeLabel(recording) {
@@ -459,7 +516,9 @@ async function loadRecordings(selectId = state.selectedId) {
   const response = await fetch("/api/recordings");
   const data = await response.json();
   state.recordings = data.recordings || [];
+  state.setup.sampleRecording = state.recordings.length > 0;
   el.recordingCount.textContent = `${state.recordings.length} saved`;
+  renderSetupChecklist();
   renderRecordings();
   if (selectId) selectRecording(selectId);
   else if (state.recordings[0]) selectRecording(state.recordings[0].id);
@@ -776,6 +835,11 @@ async function loadSettingsStatus() {
   if (!response.ok) return;
   const status = await response.json();
   state.settings.transcriptionLimitBytes = status.openai?.transcriptionLimitBytes || state.settings.transcriptionLimitBytes;
+  state.setup.openai = Boolean(status.openai?.configured);
+  state.setup.helper = Boolean(status.desktopHelper?.ready);
+  state.setup.storage = Boolean(status.storage?.recordingsDir);
+  state.setup.macApp = Boolean(status.macApp?.bundleExists);
+  renderSetupChecklist();
   el.settingsStatus.textContent = status.openai?.configured
     ? `OpenAI ready / ${status.openai.transcriptionModel}`
     : "OpenAI key missing";
@@ -801,6 +865,8 @@ async function loadDesktopTargets() {
     if (!response.ok) throw new Error(data.error || "Could not load desktop targets.");
     const targets = data.targets || [];
     state.desktopTargets = targets;
+    state.setup.targets = targets.length > 0;
+    renderSetupChecklist();
     if (!targets.length) {
       el.desktopTargetSelect.innerHTML = `<option value="">No targets found</option>`;
       return;
@@ -821,6 +887,8 @@ async function loadDesktopTargets() {
     const count = targets.filter((target) => target.type === "window").length;
     el.helperStatus.textContent = `Helper ready / ${count} windows available`;
   } catch (error) {
+    state.setup.targets = false;
+    renderSetupChecklist();
     el.desktopTargetSelect.innerHTML = `<option value="">Targets unavailable</option>`;
     el.helperStatus.textContent = error.message || "Desktop targets unavailable.";
   } finally {
