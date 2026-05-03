@@ -20,3 +20,4 @@
 - Ad-hoc signed the local app bundle for personal launch testing; Developer ID signing/notarization remains future distribution work.
 - Refreshed the dashboard into a more premium Mac utility interface with a stronger header, cleaner readiness cards, and tighter responsive layout.
 - Added a restartable first-run guided tour plus a Help panel for recording, permissions, transcription, and notes workflows.
+- Generated, selected, and installed the Private Recorder app icon as macOS `.icns` resources for the local app bundle.

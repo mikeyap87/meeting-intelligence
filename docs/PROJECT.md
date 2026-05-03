@@ -31,6 +31,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Local double-click launcher for opening the app without remembering terminal commands.
 - Premium Mac-app visual refresh for the command-center dashboard.
 - Restartable guided onboarding tour and user-facing Help panel.
+- Approved Private Recorder app icon generated, converted to macOS icon resources, and installed into the Mac app bundle.
 
 ## Stack And Architecture
 
@@ -119,12 +120,11 @@ Desktop helper builds through SwiftPM, lists display/window targets, records sel
 
 Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and the dashboard reports 6/6 ready for local launch after target discovery completes.
 
-Design direction is now a premium local Mac utility: compact sidebar, calm dark command surface, stronger capture hierarchy, launch-readiness cards, focused Help, and a first-run tour that can be restarted from the sidebar or Help panel.
+Design direction is now a premium local Mac utility: compact sidebar, calm dark command surface, stronger capture hierarchy, launch-readiness cards, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and a privacy-forward shield/mic/camera app icon.
 
 ## Next Priorities
 
 1. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
-2. Select and install the final app icon, then rebuild the Mac app bundle with icon resources.
-3. Add an in-app field-test mode that walks through recording, stopping, transcribing, notes, and export in one guided flow.
-4. Run a real Zoom/Meet field test when an actual call is available.
-5. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.
+2. Add an in-app field-test mode that walks through recording, stopping, transcribing, notes, and export in one guided flow.
+3. Run a real Zoom/Meet field test when an actual call is available.
+4. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.
