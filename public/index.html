@@ -80,6 +80,20 @@
           <div class="checklist-grid" id="setupChecklist"></div>
         </section>
 
+        <section class="field-test-panel" aria-label="Guided field test" data-tour-target="fieldTest">
+          <div>
+            <span class="eyeless-label">Guided field test</span>
+            <strong>Prove the flow before a real meeting</strong>
+            <p>Run a short local recording, then step through transcription, notes, chat, and export when you are ready.</p>
+          </div>
+          <div class="field-test-steps" id="fieldTestSteps"></div>
+          <div class="field-test-actions">
+            <button class="primary" id="startFieldTestButton">Run guided test</button>
+            <button class="ghost" id="resetFieldTestButton">Reset</button>
+          </div>
+          <div class="capture-message" id="fieldTestStatus" role="status">Start here when you want to check the app end to end.</div>
+        </section>
+
         <section class="recorder-grid">
           <section class="capture-panel" data-tour-target="capture">
             <div class="panel-head">
@@ -237,15 +251,19 @@
             <p>Wait for the launch checklist to show what is ready. Screen Recording and Microphone permissions are the usual Mac setup steps.</p>
           </article>
           <article>
-            <strong>2. Pick a capture target</strong>
+            <strong>2. Run the guided field test</strong>
+            <p>Use the guided test to create a short local recording, then confirm playback, transcription, notes, and chat before a real call.</p>
+          </article>
+          <article>
+            <strong>3. Pick a capture target</strong>
             <p>Use the desktop helper for real meetings. Choose the whole display or the meeting window, then start recording.</p>
           </article>
           <article>
-            <strong>3. Transcribe intentionally</strong>
+            <strong>4. Transcribe intentionally</strong>
             <p>Recordings stay local. Click Auto-transcribe only when you want to send the selected recording to OpenAI for transcription.</p>
           </article>
           <article>
-            <strong>4. Work from the notes</strong>
+            <strong>5. Work from the notes</strong>
             <p>Generate notes, ask questions, search the library, and export Markdown when you want meeting memory outside the app.</p>
           </article>
         </div>

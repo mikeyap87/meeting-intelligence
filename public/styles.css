@@ -232,6 +232,84 @@ button {
   gap: 14px;
 }
 
+.field-test-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.74fr) minmax(340px, 1.26fr) auto;
+  gap: 14px;
+  align-items: center;
+  border: 1px solid rgba(103, 224, 211, 0.16);
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, rgba(103, 224, 211, 0.08), transparent 38%),
+    rgba(255, 255, 255, 0.035);
+  padding: 14px;
+}
+
+.field-test-panel p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
+.field-test-steps {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.field-test-step {
+  min-width: 0;
+  min-height: 108px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 10px;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.field-test-step span,
+.status-chip {
+  width: fit-content;
+  border: 1px solid rgba(240, 195, 109, 0.32);
+  border-radius: 999px;
+  color: var(--amber);
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.field-test-step.done span,
+.status-chip.ready {
+  border-color: rgba(103, 224, 211, 0.38);
+  color: var(--teal);
+}
+
+.field-test-step strong {
+  font-size: 13px;
+  line-height: 1.22;
+}
+
+.field-test-step small {
+  color: var(--muted);
+  line-height: 1.32;
+}
+
+.field-test-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.field-test-panel > .capture-message {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
 .checklist-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -672,7 +750,7 @@ textarea {
   padding: 14px;
   color: #d9dedc;
   line-height: 1.55;
-  white-space: pre-wrap;
+  white-space: normal;
 }
 
 .notes-output {
@@ -682,6 +760,76 @@ textarea {
 .table {
   display: grid;
   gap: 8px;
+}
+
+.empty-state {
+  min-height: 128px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(103, 224, 211, 0.08), transparent 42%),
+    rgba(0, 0, 0, 0.18);
+  padding: 16px;
+  display: grid;
+  place-content: center;
+  gap: 7px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.empty-state strong {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.empty-state span,
+.muted-copy {
+  color: var(--muted);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.notes-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.notes-section {
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 12px;
+}
+
+.notes-section.summary {
+  grid-column: 1 / -1;
+}
+
+.notes-section span {
+  display: block;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.notes-section p {
+  margin: 0;
+  color: #d9dedc;
+  line-height: 1.55;
+}
+
+.notes-section ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #d9dedc;
+}
+
+.notes-section li + li {
+  margin-top: 7px;
 }
 
 .recording-row {
@@ -707,7 +855,25 @@ textarea {
   margin-bottom: 4px;
 }
 
-.recording-row small,
+.recording-main {
+  min-width: 0;
+}
+
+.recording-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.recording-meta span {
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  padding: 3px 7px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .selected-video p {
   color: var(--muted);
 }
@@ -759,6 +925,39 @@ textarea {
   color: var(--teal);
   display: block;
   margin-bottom: 4px;
+}
+
+.chat-empty {
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 14px;
+}
+
+.chat-empty strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.chat-empty p {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-chip {
+  min-height: 34px;
+  border: 1px solid rgba(103, 224, 211, 0.28);
+  border-radius: 999px;
+  color: #c7f7f1;
+  background: rgba(103, 224, 211, 0.08);
+  padding: 0 11px;
 }
 
 .chat-form input {
@@ -888,7 +1087,9 @@ textarea {
   .recorder-grid,
   .detail-grid,
   .system-strip,
-  .checklist-grid {
+  .checklist-grid,
+  .field-test-panel,
+  .field-test-steps {
     grid-template-columns: 1fr;
   }
 }
@@ -926,6 +1127,8 @@ textarea {
   .title-row,
   .system-strip,
   .setup-checklist,
+  .field-test-panel,
+  .field-test-steps,
   .checklist-grid,
   .recorder-grid,
   .detail-grid,
@@ -943,7 +1146,8 @@ textarea {
   .library-panel,
   .chat-panel,
   .system-strip > div,
-  .setup-checklist {
+  .setup-checklist,
+  .field-test-panel {
     overflow: hidden;
   }
 
@@ -1006,7 +1210,9 @@ textarea {
   }
 
   .session-card,
-  .library-tools {
+  .library-tools,
+  .notes-sections,
+  .recording-row {
     grid-template-columns: 1fr;
   }
 

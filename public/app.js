@@ -11,6 +11,7 @@ const state = {
   recordings: [],
   desktopTargets: [],
   desktopJobStartedAt: "",
+  fieldTestActive: localStorage.getItem("meeting-intelligence-field-test-active") === "true",
   tourStep: 0,
   tourActive: false,
   setup: {
@@ -61,6 +62,10 @@ const el = {
   helperStatus: document.querySelector("#helperStatus"),
   setupScore: document.querySelector("#setupScore"),
   setupChecklist: document.querySelector("#setupChecklist"),
+  fieldTestSteps: document.querySelector("#fieldTestSteps"),
+  fieldTestStatus: document.querySelector("#fieldTestStatus"),
+  startFieldTestButton: document.querySelector("#startFieldTestButton"),
+  resetFieldTestButton: document.querySelector("#resetFieldTestButton"),
   desktopTargetSelect: document.querySelector("#desktopTargetSelect"),
   desktopDurationInput: document.querySelector("#desktopDurationInput"),
   refreshTargetsButton: document.querySelector("#refreshTargetsButton"),
@@ -104,6 +109,11 @@ const tourSteps = [
     target: "[data-tour-target='setup']",
     title: "Choose the real capture path",
     text: "For Zoom or Meet, use the desktop helper controls. Pick a display or meeting window, set a duration, then start."
+  },
+  {
+    target: "[data-tour-target='fieldTest']",
+    title: "Run a safe field test",
+    text: "This creates a short local recording and then walks you through playback, transcription, notes, chat, and export before a real call."
   },
   {
     target: "[data-tour-target='capture']",
@@ -225,6 +235,82 @@ function renderSetupChecklist() {
     .join("");
 }
 
+function hasStructuredNotes(recording) {
+  const notes = recording?.structuredNotes || {};
+  return Boolean(notes.summary || notes.decisions?.length || notes.actionItems?.length || notes.followUps?.length || notes.questions?.length);
+}
+
+function hasTranscript(recording) {
+  return Boolean(recording?.transcriptText || recording?.transcriptionStatus === "ready");
+}
+
+function fieldTestProgress(recording = selectedRecording()) {
+  const anyRecording = state.recordings.length > 0;
+  const chatReviewed = Boolean(recording?.chats?.length);
+  const steps = [
+    {
+      label: "Local app is ready",
+      detail: state.setup.storage ? "Dashboard and local storage are reachable." : "Waiting for local storage status.",
+      done: state.setup.storage
+    },
+    {
+      label: "Recording saves locally",
+      detail: anyRecording ? "A recording exists in your local library." : "Run the guided test or record a quick sample.",
+      done: anyRecording
+    },
+    {
+      label: "Playback and transcript",
+      detail: hasTranscript(recording) ? "Transcript is ready for notes and chat." : "Click Auto-transcribe when you want to send the selected test recording to OpenAI.",
+      done: hasTranscript(recording)
+    },
+    {
+      label: "Notes generated",
+      detail: hasStructuredNotes(recording) ? "Structured notes are available." : "Click Regenerate notes after a transcript is ready.",
+      done: hasStructuredNotes(recording)
+    },
+    {
+      label: "Chat or export reviewed",
+      detail: chatReviewed ? "Meeting chat has been tested." : "Ask one suggested question or export Markdown after notes are ready.",
+      done: chatReviewed
+    }
+  ];
+  return steps;
+}
+
+function renderFieldTest(recording = selectedRecording()) {
+  if (!el.fieldTestSteps || !el.fieldTestStatus) return;
+  const steps = fieldTestProgress(recording);
+  const doneCount = steps.filter((step) => step.done).length;
+  el.fieldTestSteps.innerHTML = steps
+    .map((step, index) => `
+      <div class="field-test-step ${step.done ? "done" : ""}">
+        <span>${step.done ? "Done" : `Step ${index + 1}`}</span>
+        <strong>${escapeHtml(step.label)}</strong>
+        <small>${escapeHtml(step.detail)}</small>
+      </div>
+    `)
+    .join("");
+  el.fieldTestStatus.textContent = state.fieldTestActive
+    ? `${doneCount}/${steps.length} field-test steps complete. Keep going from the selected recording.`
+    : "Start here when you want to check the app end to end.";
+  el.fieldTestStatus.className = `capture-message ${doneCount === steps.length ? "good" : ""}`.trim();
+}
+
+async function startFieldTest() {
+  state.fieldTestActive = true;
+  localStorage.setItem("meeting-intelligence-field-test-active", "true");
+  renderFieldTest();
+  setCaptureMessage("Starting a short local field-test recording. This does not call OpenAI.", "good");
+  await runPipelineTest();
+}
+
+function resetFieldTest() {
+  state.fieldTestActive = false;
+  localStorage.removeItem("meeting-intelligence-field-test-active");
+  renderFieldTest();
+  el.fieldTestStatus.textContent = "Field test reset. Run it again whenever you want to check the full path.";
+}
+
 function clearTourFocus() {
   document.querySelectorAll(".tour-focus").forEach((item) => item.classList.remove("tour-focus"));
 }
@@ -314,6 +400,51 @@ function notesText(recording) {
   if (notes.followUps?.length) sections.push(`Follow-ups\n${notes.followUps.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
   if (notes.questions?.length) sections.push(`Open questions\n${notes.questions.map((item) => `- ${noteItemText(item)}`).join("\n")}`);
   return sections.join("\n\n") || recording.notes || "Transcript not imported yet.";
+}
+
+function renderNotes(recording) {
+  if (!recording) {
+    return `<div class="empty-state"><strong>Select a meeting to begin.</strong><span>Record, upload, or choose a library item to see transcript notes here.</span></div>`;
+  }
+  const notes = recording.structuredNotes || {};
+  const hasNotes = hasStructuredNotes(recording);
+  if (!hasNotes) {
+    const transcriptReady = hasTranscript(recording);
+    return `
+      <div class="empty-state">
+        <strong>${transcriptReady ? "Transcript ready for notes." : "Transcript not imported yet."}</strong>
+        <span>${transcriptReady ? "Click Regenerate notes to create summary, decisions, action items, follow-ups, and open questions." : "Paste a transcript, upload a file, or click Auto-transcribe when you are ready to use OpenAI."}</span>
+      </div>
+    `;
+  }
+  const renderList = (items = []) => {
+    if (!items.length) return `<p class="muted-copy">Nothing captured yet.</p>`;
+    return `<ul>${items.map((item) => `<li>${escapeHtml(noteItemText(item))}</li>`).join("")}</ul>`;
+  };
+  return `
+    <div class="notes-sections">
+      <article class="notes-section summary">
+        <span>Summary</span>
+        <p>${escapeHtml(notes.summary || recording.notes || "No summary yet.")}</p>
+      </article>
+      <article class="notes-section">
+        <span>Decisions</span>
+        ${renderList(notes.decisions)}
+      </article>
+      <article class="notes-section">
+        <span>Action items</span>
+        ${renderList(notes.actionItems)}
+      </article>
+      <article class="notes-section">
+        <span>Follow-ups</span>
+        ${renderList(notes.followUps)}
+      </article>
+      <article class="notes-section">
+        <span>Open questions</span>
+        ${renderList(notes.questions)}
+      </article>
+    </div>
+  `;
 }
 
 function explainCaptureError(error) {
@@ -624,28 +755,49 @@ async function loadRecordings(selectId = state.selectedId) {
   renderRecordings();
   if (selectId) selectRecording(selectId);
   else if (state.recordings[0]) selectRecording(state.recordings[0].id);
+  else renderFieldTest(null);
 }
 
 function renderRecordings() {
   const visibleRecordings = filteredRecordings();
   if (!state.recordings.length) {
-    el.recordingsTable.innerHTML = `<div class="notes-output">No meetings yet. Record one above to start the library.</div>`;
+    el.recordingsTable.innerHTML = `
+      <div class="empty-state">
+        <strong>No meetings yet.</strong>
+        <span>Run the guided field test or start a desktop helper recording to create your first local meeting memory.</span>
+      </div>
+    `;
     return;
   }
   if (!visibleRecordings.length) {
-    el.recordingsTable.innerHTML = `<div class="notes-output">No recordings match this search/filter.</div>`;
+    el.recordingsTable.innerHTML = `
+      <div class="empty-state">
+        <strong>No recordings match this view.</strong>
+        <span>Clear the search or switch the filter to All.</span>
+      </div>
+    `;
     return;
   }
   el.recordingsTable.innerHTML = visibleRecordings
-    .map((recording) => `
+    .map((recording) => {
+      const status = recording.archived ? "archived" : recording.transcriptionStatus || recording.status || "saved";
+      const target = recording.captureTarget ? `<span>${escapeHtml(recording.captureTarget)}</span>` : "";
+      return `
       <button class="recording-row ${recording.id === state.selectedId ? "active" : ""} ${recording.archived ? "archived" : ""}" data-id="${recording.id}">
-        <span>
+        <span class="recording-main">
           <strong>${escapeHtml(recording.title)}</strong>
-          <small>${escapeHtml(sourceTypeLabel(recording))}${recording.captureTarget ? ` &middot; ${escapeHtml(recording.captureTarget)}` : ""} &middot; ${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
+          <span class="recording-meta">
+            <span>${escapeHtml(sourceTypeLabel(recording))}</span>
+            ${target}
+            <span>${new Date(recording.createdAt).toLocaleString()}</span>
+            <span>${formatDuration(recording.durationMs)}</span>
+            <span>${formatBytes(recording.sizeBytes)}</span>
+          </span>
         </span>
-        <small>${recording.archived ? "archived" : recording.transcriptionStatus || recording.status}</small>
+        <span class="status-chip ${status === "ready" ? "ready" : ""}">${escapeHtml(status)}</span>
       </button>
-    `)
+    `;
+    })
     .join("");
   document.querySelectorAll(".recording-row").forEach((button) => {
     button.addEventListener("click", () => selectRecording(button.dataset.id));
@@ -681,11 +833,12 @@ function selectRecording(id) {
   const target = recording.captureTarget ? ` / ${recording.captureTarget}` : "";
   el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)}${target} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
   el.transcriptInput.value = recording.transcriptText || "";
-  el.notesOutput.textContent = notesText(recording);
+  el.notesOutput.innerHTML = renderNotes(recording);
   el.recordingTitle.textContent = recording.title;
   el.archiveRecordingButton.textContent = recording.archived ? "Restore" : "Archive";
   renderChat(recording);
   renderRecordings();
+  renderFieldTest(recording);
 }
 
 async function saveTranscript() {
@@ -942,6 +1095,7 @@ async function loadSettingsStatus() {
   state.setup.storage = Boolean(status.storage?.recordingsDir);
   state.setup.macApp = Boolean(status.macApp?.bundleExists);
   renderSetupChecklist();
+  renderFieldTest();
   el.settingsStatus.textContent = status.openai?.configured
     ? `OpenAI ready / ${status.openai.transcriptionModel}`
     : "OpenAI key missing";
@@ -969,6 +1123,7 @@ async function loadDesktopTargets() {
     state.desktopTargets = targets;
     state.setup.targets = targets.length > 0;
     renderSetupChecklist();
+    renderFieldTest();
     if (!targets.length) {
       el.desktopTargetSelect.innerHTML = `<option value="">No targets found</option>`;
       return;
@@ -991,6 +1146,7 @@ async function loadDesktopTargets() {
   } catch (error) {
     state.setup.targets = false;
     renderSetupChecklist();
+    renderFieldTest();
     el.desktopTargetSelect.innerHTML = `<option value="">Targets unavailable</option>`;
     el.helperStatus.textContent = error.message || "Desktop targets unavailable.";
   } finally {
@@ -1001,7 +1157,23 @@ async function loadDesktopTargets() {
 function renderChat(recording) {
   const chats = recording.chats || [];
   if (!chats.length) {
-    el.chatLog.innerHTML = `<div class="chat-message"><strong>Assistant</strong>Ask for a summary, action items, or where a topic came up after you add a transcript.</div>`;
+    const disabledHint = hasTranscript(recording)
+      ? "Choose a suggested question or type your own."
+      : "Add a transcript first, then these questions become useful.";
+    el.chatLog.innerHTML = `
+      <div class="chat-empty">
+        <strong>Ask the meeting what happened.</strong>
+        <p>${disabledHint}</p>
+        <div class="prompt-row">
+          <button class="prompt-chip" type="button" data-prompt="Summarize this meeting">Summarize this meeting</button>
+          <button class="prompt-chip" type="button" data-prompt="List the action items with owners and timestamps">Action items</button>
+          <button class="prompt-chip" type="button" data-prompt="What decisions were made in this meeting?">Decisions</button>
+        </div>
+      </div>
+    `;
+    el.chatLog.querySelectorAll(".prompt-chip").forEach((button) => {
+      button.addEventListener("click", () => ask(button.dataset.prompt));
+    });
     return;
   }
   el.chatLog.innerHTML = chats
@@ -1056,6 +1228,10 @@ el.helpRestartTourButton.addEventListener("click", () => {
 el.tourSkipButton.addEventListener("click", () => endTour({ completed: true }));
 el.tourBackButton.addEventListener("click", previousTourStep);
 el.tourNextButton.addEventListener("click", nextTourStep);
+el.startFieldTestButton.addEventListener("click", () => startFieldTest().catch((error) => {
+  setCaptureMessage(error.message || "The guided field test failed.", "bad");
+}));
+el.resetFieldTestButton.addEventListener("click", resetFieldTest);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (!el.helpDrawer.hidden) hideHelp();
@@ -1067,9 +1243,10 @@ el.newMeetingButton.addEventListener("click", () => {
   el.titleInput.value = "Founder call";
   el.recordingTitle.textContent = "Founder call";
   el.transcriptInput.value = "";
-  el.notesOutput.textContent = "Ready for a new recording.";
-  el.chatLog.innerHTML = "";
+  el.notesOutput.innerHTML = renderNotes(null);
+  el.chatLog.innerHTML = `<div class="chat-empty"><strong>Ready for a new recording.</strong><p>Record or upload a meeting, then ask questions from the transcript.</p></div>`;
   el.player.removeAttribute("src");
+  renderFieldTest(null);
 });
 el.saveTranscriptButton.addEventListener("click", saveTranscript);
 el.uploadInput.addEventListener("change", () => {
