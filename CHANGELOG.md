@@ -10,3 +10,5 @@
 - Added a SwiftPM ScreenCaptureKit desktop-helper prototype plus project run script.
 - Added desktop-helper display/window target listing and dashboard target picker.
 - Verified selected-window local capture through the dashboard API.
+- Added session status/progress, auto-transcribe preference warning, library search/filter controls, rename/archive/delete confirmation, and Markdown notes export.
+- Verified a short dashboard-started helper recording and library search in the in-app browser.

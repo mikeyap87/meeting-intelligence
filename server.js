@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -134,6 +134,7 @@ function normalizeRecording(recording) {
     captureTarget: recording.captureTarget || "",
     targetType: recording.targetType || "",
     targetId: recording.targetId || "",
+    archived: Boolean(recording.archived),
     transcriptionStatus: recording.transcriptionStatus || (recording.transcriptSegments?.length ? "ready" : "none"),
     structuredNotes: coerceStructuredNotes(recording.structuredNotes),
     failureReason: recording.failureReason || "",
@@ -387,6 +388,7 @@ function createRecordingRecord({ title, sourceLabel, durationMs, sizeBytes, mime
     captureTarget: captureTarget || "",
     targetType: targetType || "",
     targetId: targetId || "",
+    archived: false,
     createdAt: new Date().toISOString(),
     durationMs: Number(durationMs || 0),
     sizeBytes,
@@ -562,7 +564,6 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     cwd: ROOT,
     env: process.env
   });
-
   const appendLog = (chunk) => {
     const text = String(chunk || "").trim();
     if (!text || !desktopJob) return;
@@ -691,6 +692,28 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname === "/api/recordings") {
       return sendJson(res, 200, { recordings: readDb().recordings });
+    }
+
+    const recordingMatch = pathname.match(/^\/api\/recordings\/([^/]+)$/);
+    if (recordingMatch) {
+      const { db, recording } = getRecording(recordingMatch[1]);
+      if (!recording) return sendJson(res, 404, { error: "Recording not found" });
+
+      if (req.method === "PATCH") {
+        const body = await parseJson(req);
+        if (body.title != null) recording.title = String(body.title).trim().slice(0, 140) || recording.title;
+        if (body.archived != null) recording.archived = Boolean(body.archived);
+        writeDb(db);
+        return sendJson(res, 200, { recording });
+      }
+
+      if (req.method === "DELETE") {
+        const filePath = join(RECORDINGS_DIR, recording.file);
+        if (existsSync(filePath)) unlinkSync(filePath);
+        db.recordings = db.recordings.filter((item) => item.id !== recording.id);
+        writeDb(db);
+        return sendJson(res, 200, { ok: true });
+      }
     }
 
     if (req.method === "POST" && pathname === "/api/recordings/upload") {

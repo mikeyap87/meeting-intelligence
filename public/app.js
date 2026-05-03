@@ -10,6 +10,10 @@ const state = {
   selectedId: null,
   recordings: [],
   desktopTargets: [],
+  desktopJobStartedAt: "",
+  preferences: {
+    autoTranscribeAfterRecording: false
+  },
   settings: {
     transcriptionLimitBytes: 25 * 1024 * 1024
   }
@@ -38,6 +42,12 @@ const el = {
   refreshTargetsButton: document.querySelector("#refreshTargetsButton"),
   startDesktopButton: document.querySelector("#startDesktopButton"),
   storageStatus: document.querySelector("#storageStatus"),
+  autoTranscribeToggle: document.querySelector("#autoTranscribeToggle"),
+  sessionCard: document.querySelector("#sessionCard"),
+  sessionTarget: document.querySelector("#sessionTarget"),
+  sessionDetail: document.querySelector("#sessionDetail"),
+  sessionElapsed: document.querySelector("#sessionElapsed"),
+  sessionProgress: document.querySelector("#sessionProgress"),
   transcriptInput: document.querySelector("#transcriptInput"),
   saveTranscriptButton: document.querySelector("#saveTranscriptButton"),
   autoTranscribeButton: document.querySelector("#autoTranscribeButton"),
@@ -46,6 +56,12 @@ const el = {
   notesOutput: document.querySelector("#notesOutput"),
   recordingsTable: document.querySelector("#recordingsTable"),
   recordingCount: document.querySelector("#recordingCount"),
+  librarySearchInput: document.querySelector("#librarySearchInput"),
+  libraryFilterSelect: document.querySelector("#libraryFilterSelect"),
+  renameRecordingButton: document.querySelector("#renameRecordingButton"),
+  exportRecordingButton: document.querySelector("#exportRecordingButton"),
+  archiveRecordingButton: document.querySelector("#archiveRecordingButton"),
+  deleteRecordingButton: document.querySelector("#deleteRecordingButton"),
   player: document.querySelector("#player"),
   selectedMeta: document.querySelector("#selectedMeta"),
   chatLog: document.querySelector("#chatLog"),
@@ -78,6 +94,30 @@ function setCaptureMessage(message, tone = "") {
 function setUploadMessage(message, tone = "") {
   el.uploadMessage.textContent = message;
   el.uploadMessage.className = `capture-message ${tone}`.trim();
+}
+
+function loadPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("meeting-intelligence-preferences") || "{}");
+    state.preferences.autoTranscribeAfterRecording = Boolean(saved.autoTranscribeAfterRecording);
+  } catch {
+    state.preferences.autoTranscribeAfterRecording = false;
+  }
+  if (el.autoTranscribeToggle) {
+    el.autoTranscribeToggle.checked = state.preferences.autoTranscribeAfterRecording;
+  }
+}
+
+function savePreferences() {
+  localStorage.setItem("meeting-intelligence-preferences", JSON.stringify(state.preferences));
+}
+
+function updateSessionCard({ target = "No active recording", detail = "Choose a source to begin.", elapsedMs = 0, durationMs = 0 } = {}) {
+  el.sessionTarget.textContent = target;
+  el.sessionDetail.textContent = detail;
+  el.sessionElapsed.textContent = formatDuration(elapsedMs);
+  const percent = durationMs > 0 ? Math.min(100, Math.max(0, (elapsedMs / durationMs) * 100)) : 0;
+  el.sessionProgress.style.width = `${percent}%`;
 }
 
 function sourceTypeLabel(recording) {
@@ -218,7 +258,13 @@ function beginRecording(stream, { sourceLabel, transcriptAfterUpload = "" }) {
   state.recorder = recorder;
   state.startedAt = Date.now();
   state.timerId = setInterval(() => {
-    el.timer.textContent = formatDuration(Date.now() - state.startedAt);
+    const elapsedMs = Date.now() - state.startedAt;
+    el.timer.textContent = formatDuration(elapsedMs);
+    updateSessionCard({
+      target: sourceLabel,
+      detail: "Browser recording is active. Use Stop when the meeting is done.",
+      elapsedMs
+    });
   }, 250);
 
   recorder.ondataavailable = (event) => {
@@ -232,6 +278,11 @@ function beginRecording(stream, { sourceLabel, transcriptAfterUpload = "" }) {
   el.stopButton.disabled = false;
   setRecorderState("Recording");
   setCaptureMessage(`${sourceLabel} is recording locally. Stop when ready.`, "good");
+  updateSessionCard({
+    target: sourceLabel,
+    detail: "Browser recording is active. Use Stop when the meeting is done.",
+    elapsedMs: 0
+  });
 }
 
 async function stopRecording() {
@@ -271,6 +322,7 @@ async function uploadRecording() {
     return;
   }
   const { recording } = await response.json();
+  const hadSyntheticTranscript = Boolean(state.pendingTranscript);
   if (state.pendingTranscript) {
     await fetch(`/api/recordings/${recording.id}/transcript`, {
       method: "POST",
@@ -282,8 +334,19 @@ async function uploadRecording() {
   await loadRecordings(recording.id);
   setRecorderState("Saved");
   setCaptureMessage("Recording saved locally and selected in the library.", "good");
+  updateSessionCard({
+    target: "Recording saved",
+    detail: state.preferences.autoTranscribeAfterRecording
+      ? "Saved locally. Automatic transcription is starting now."
+      : "Saved locally. Auto-transcribe is off, so nothing was sent to OpenAI.",
+    elapsedMs: durationMs,
+    durationMs
+  });
   el.preview.srcObject = null;
   el.previewEmpty.style.display = "grid";
+  if (state.preferences.autoTranscribeAfterRecording && !hadSyntheticTranscript) {
+    await autoTranscribe();
+  }
 }
 
 async function uploadSelectedFile() {
@@ -402,23 +465,49 @@ async function loadRecordings(selectId = state.selectedId) {
 }
 
 function renderRecordings() {
+  const visibleRecordings = filteredRecordings();
   if (!state.recordings.length) {
     el.recordingsTable.innerHTML = `<div class="notes-output">No meetings yet. Record one above to start the library.</div>`;
     return;
   }
-  el.recordingsTable.innerHTML = state.recordings
+  if (!visibleRecordings.length) {
+    el.recordingsTable.innerHTML = `<div class="notes-output">No recordings match this search/filter.</div>`;
+    return;
+  }
+  el.recordingsTable.innerHTML = visibleRecordings
     .map((recording) => `
-      <button class="recording-row ${recording.id === state.selectedId ? "active" : ""}" data-id="${recording.id}">
+      <button class="recording-row ${recording.id === state.selectedId ? "active" : ""} ${recording.archived ? "archived" : ""}" data-id="${recording.id}">
         <span>
           <strong>${escapeHtml(recording.title)}</strong>
-          <small>${escapeHtml(sourceTypeLabel(recording))} &middot; ${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
+          <small>${escapeHtml(sourceTypeLabel(recording))}${recording.captureTarget ? ` &middot; ${escapeHtml(recording.captureTarget)}` : ""} &middot; ${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
         </span>
-        <small>${recording.transcriptionStatus || recording.status}</small>
+        <small>${recording.archived ? "archived" : recording.transcriptionStatus || recording.status}</small>
       </button>
     `)
     .join("");
   document.querySelectorAll(".recording-row").forEach((button) => {
     button.addEventListener("click", () => selectRecording(button.dataset.id));
+  });
+}
+
+function filteredRecordings() {
+  const term = (el.librarySearchInput?.value || "").trim().toLowerCase();
+  const filter = el.libraryFilterSelect?.value || "active";
+  return state.recordings.filter((recording) => {
+    const haystack = [
+      recording.title,
+      recording.sourceApp,
+      recording.captureTarget,
+      recording.transcriptText,
+      recording.notes,
+      sourceTypeLabel(recording)
+    ].join(" ").toLowerCase();
+    if (term && !haystack.includes(term)) return false;
+    if (filter === "active" && recording.archived) return false;
+    if (filter === "archived" && !recording.archived) return false;
+    if (filter === "ready" && recording.transcriptionStatus !== "ready") return false;
+    if (filter === "needsTranscript" && recording.transcriptionStatus === "ready") return false;
+    return true;
   });
 }
 
@@ -432,6 +521,7 @@ function selectRecording(id) {
   el.transcriptInput.value = recording.transcriptText || "";
   el.notesOutput.textContent = notesText(recording);
   el.recordingTitle.textContent = recording.title;
+  el.archiveRecordingButton.textContent = recording.archived ? "Restore" : "Archive";
   renderChat(recording);
   renderRecordings();
 }
@@ -446,6 +536,80 @@ async function saveTranscript() {
   const data = await response.json();
   if (!response.ok) return alert(data.error || "Could not save transcript.");
   await loadRecordings(data.recording.id);
+}
+
+function selectedRecording() {
+  return state.recordings.find((item) => item.id === state.selectedId) || null;
+}
+
+async function updateRecording(id, patch) {
+  const response = await fetch(`/api/recordings/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Could not update recording.");
+  await loadRecordings(data.recording.id);
+  return data.recording;
+}
+
+async function renameSelectedRecording() {
+  const recording = selectedRecording();
+  if (!recording) return alert("Select a recording first.");
+  const title = prompt("Rename recording", recording.title);
+  if (title == null) return;
+  await updateRecording(recording.id, { title });
+  setCaptureMessage("Recording renamed.", "good");
+}
+
+async function archiveSelectedRecording() {
+  const recording = selectedRecording();
+  if (!recording) return alert("Select a recording first.");
+  const archived = !recording.archived;
+  await updateRecording(recording.id, { archived });
+  setCaptureMessage(archived ? "Recording archived. It is hidden from the Active filter." : "Recording restored to Active.", "good");
+}
+
+async function deleteSelectedRecording() {
+  const recording = selectedRecording();
+  if (!recording) return alert("Select a recording first.");
+  const ok = confirm(`Delete "${recording.title}" from this Mac?\n\nThis removes the local media file and metadata from this project folder.`);
+  if (!ok) return;
+  const response = await fetch(`/api/recordings/${recording.id}`, { method: "DELETE" });
+  const data = await response.json();
+  if (!response.ok) return alert(data.error || "Could not delete recording.");
+  state.selectedId = null;
+  await loadRecordings(null);
+  setCaptureMessage("Recording deleted locally.", "good");
+}
+
+function exportSelectedRecording() {
+  const recording = selectedRecording();
+  if (!recording) return alert("Select a recording first.");
+  const text = [
+    `# ${recording.title}`,
+    "",
+    `Source: ${sourceTypeLabel(recording)}${recording.captureTarget ? ` / ${recording.captureTarget}` : ""}`,
+    `Recorded: ${new Date(recording.createdAt).toLocaleString()}`,
+    `Duration: ${formatDuration(recording.durationMs)}`,
+    "",
+    "## Notes",
+    "",
+    notesText(recording),
+    "",
+    "## Transcript",
+    "",
+    recording.transcriptText || "No transcript yet."
+  ].join("\n");
+  const blob = new Blob([text], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const safeTitle = recording.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "meeting";
+  link.href = url;
+  link.download = `${safeTitle}-notes.md`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 async function autoTranscribe() {
@@ -498,8 +662,16 @@ async function startDesktopRecording() {
   }
   const title = el.titleInput.value.trim() || "Desktop test";
   const duration = Math.min(300, Math.max(5, Number(el.desktopDurationInput.value || 30)));
+  state.desktopJobStartedAt = new Date().toISOString();
   el.startDesktopButton.disabled = true;
   el.refreshTargetsButton.disabled = true;
+  setRecorderState("Desktop recording");
+  updateSessionCard({
+    target: target.name,
+    detail: `Desktop helper is recording ${target.type}.`,
+    elapsedMs: 0,
+    durationMs: duration * 1000
+  });
   el.helperStatus.textContent = `Starting ${duration}s helper recording...`;
   const response = await fetch("/api/desktop/record/start", {
     method: "POST",
@@ -530,12 +702,31 @@ async function pollDesktopJob() {
     const job = data.job;
     if (!job) break;
     const latestLog = job.logs?.[job.logs.length - 1] || "";
+    const elapsedMs = Math.max(0, Date.now() - new Date(job.startedAt).getTime());
+    updateSessionCard({
+      target: job.captureTarget || job.title || "Desktop helper",
+      detail: latestLog ? latestLog.slice(0, 140) : `Desktop helper is ${job.status}.`,
+      elapsedMs,
+      durationMs: Number(job.duration || 0) * 1000
+    });
     el.helperStatus.textContent = `${job.status}${latestLog ? ` / ${latestLog.slice(0, 90)}` : ""}`;
     if (job.status === "completed") {
       el.startDesktopButton.disabled = false;
       el.refreshTargetsButton.disabled = false;
       el.helperStatus.textContent = "Helper recording saved locally.";
-      await loadRecordings();
+      setRecorderState("Saved");
+      updateSessionCard({
+        target: "Desktop recording saved",
+        detail: state.preferences.autoTranscribeAfterRecording
+          ? "Saved locally. Automatic transcription is starting now."
+          : "Saved locally. Auto-transcribe is off, so nothing was sent to OpenAI.",
+        elapsedMs: Number(job.duration || 0) * 1000,
+        durationMs: Number(job.duration || 0) * 1000
+      });
+      await loadRecordings(null);
+      if (state.preferences.autoTranscribeAfterRecording) {
+        await autoTranscribe();
+      }
       return;
     }
     if (job.status === "failed") {
@@ -690,6 +881,31 @@ el.startDesktopButton.addEventListener("click", () => startDesktopRecording().ca
   el.helperStatus.textContent = error.message || "Desktop helper failed.";
 }));
 el.refreshTargetsButton.addEventListener("click", () => loadDesktopTargets());
+el.autoTranscribeToggle.addEventListener("change", () => {
+  if (el.autoTranscribeToggle.checked) {
+    const ok = confirm("Auto-transcribe will send future completed recordings to OpenAI using your local API key. The recording stays saved locally, but the audio/video is transmitted for transcription. Turn this on?");
+    if (!ok) {
+      el.autoTranscribeToggle.checked = false;
+      state.preferences.autoTranscribeAfterRecording = false;
+      savePreferences();
+      return;
+    }
+  }
+  state.preferences.autoTranscribeAfterRecording = el.autoTranscribeToggle.checked;
+  savePreferences();
+  setCaptureMessage(
+    state.preferences.autoTranscribeAfterRecording
+      ? "Auto-transcribe is on for future recordings."
+      : "Auto-transcribe is off. Recordings stay local until you click Auto-transcribe.",
+    "good"
+  );
+});
+el.librarySearchInput.addEventListener("input", renderRecordings);
+el.libraryFilterSelect.addEventListener("change", renderRecordings);
+el.renameRecordingButton.addEventListener("click", () => renameSelectedRecording().catch((error) => alert(error.message)));
+el.archiveRecordingButton.addEventListener("click", () => archiveSelectedRecording().catch((error) => alert(error.message)));
+el.deleteRecordingButton.addEventListener("click", () => deleteSelectedRecording().catch((error) => alert(error.message)));
+el.exportRecordingButton.addEventListener("click", exportSelectedRecording);
 el.autoTranscribeButton.addEventListener("click", () => autoTranscribe().catch((error) => {
   el.autoTranscribeButton.disabled = false;
   el.notesOutput.textContent = error.message || "Automatic transcription failed.";
@@ -709,5 +925,7 @@ el.chatForm.addEventListener("submit", async (event) => {
   await ask(question);
 });
 
+loadPreferences();
+updateSessionCard();
 loadSettingsStatus();
 loadRecordings();

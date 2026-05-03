@@ -19,8 +19,11 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Local recording upload into `artifacts/recordings`.
 - Existing audio/video file upload into `artifacts/recordings`.
 - Local recording library and playback.
+- Session status card for recording state, target, elapsed time, and save outcome.
+- Library search, filters, rename, archive, delete confirmation, and Markdown notes export.
 - Transcript paste/import with timestamp parsing.
 - Optional server-side OpenAI transcription when a local `OPENAI_API_KEY` exists.
+- Optional auto-transcribe-after-recording preference with explicit in-app warning before enabling.
 - OpenAI-powered structured notes and meeting chat when a local `OPENAI_API_KEY` exists.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for selecting the whole display or a specific app window.
@@ -84,16 +87,16 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, meeting library, and opt-in transcription path are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, meeting library, search/cleanup controls, and opt-in transcription path are implemented.
 
 Still blocked: packaging into a normal Mac app and a real meeting field test.
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded.
 
-Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, and registers completed recordings through the local Node API.
+Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, and has a dashboard-visible session state.
 
 ## Next Priorities
 
 1. Package the helper/dashboard into a friendlier Mac app launch flow.
-2. Add a cleaner recording session UX with countdown, active target display, and stop control.
+2. Improve desktop helper stop/finish behavior so long recordings can be ended early and still finalize cleanly.
 3. Run a real Zoom/Meet field test when an actual call is available.

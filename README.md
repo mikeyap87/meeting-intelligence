@@ -54,8 +54,11 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Existing audio/video file upload for local transcription.
 - Local recording library.
 - Local playback from `artifacts/recordings`.
+- Session status card for active/saved recordings.
+- Library search, filters, rename, archive, delete confirmation, and Markdown notes export.
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
+- Optional auto-transcribe-after-recording preference with an in-app transmission warning.
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for display versus individual window recording.
@@ -70,5 +73,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`.
 
 The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. Real meeting quality still depends on the selected app/window and clear speech.
+
+The dashboard-driven recording flow now has a visible session state and has passed a short local-only helper recording smoke test.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.
