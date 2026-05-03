@@ -23,6 +23,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Library search, filters, rename, archive, delete confirmation, and Markdown notes export.
 - Transcript paste/import with timestamp parsing.
 - Optional server-side OpenAI transcription when a local `OPENAI_API_KEY` exists.
+- Long-recording transcription path that chunks Mac-readable recordings into local `.m4a` audio slices before provider upload.
 - Optional auto-transcribe-after-recording preference with explicit in-app warning before enabling.
 - OpenAI-powered structured notes and meeting chat when a local `OPENAI_API_KEY` exists.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
@@ -42,6 +43,7 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - SwiftPM native Mac app wrapper in `mac-app`.
 - Recording metadata in `data/recordings.json`.
 - Recording media files in `artifacts/recordings`.
+- Temporary transcription chunks in ignored `artifacts/transcription-chunks`.
 
 No external services are required in V1. Automatic transcription is present but disabled unless a local `.env` provides `OPENAI_API_KEY`.
 
@@ -98,6 +100,12 @@ List helper recording targets:
 ./script/build_and_run.sh targets
 ```
 
+Split a longer recording into local transcription chunks:
+
+```bash
+./script/build_and_run.sh chunk --input artifacts/recordings/example.mp4 --output-dir artifacts/transcription-chunks/example --max-bytes 23068672
+```
+
 ## Important Decisions
 
 - Do not copy code from `albertshiney/utter_public`; that repo has no open-source license and says private license.
@@ -111,11 +119,11 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks and long-recording chunking, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
 
-Still blocked: Developer ID signing/notarization, portable installer packaging, long-recording chunking, and a real meeting field test.
+Still blocked: Developer ID signing/notarization, portable installer packaging, live progress polling during long transcriptions, and a real meeting field test.
 
-Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded.
+Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded. Long recordings now use a Mac helper chunking pass before provider upload, with generated chunks kept in ignored local storage.
 
 Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, has a dashboard-visible session state, and can be stopped early from the dashboard while still registering the saved MP4.
 
@@ -125,7 +133,7 @@ Design direction is now a premium local Mac utility: compact sticky sidebar with
 
 ## Next Priorities
 
-1. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
-2. Add longer-recording progress and retry states without adding more dashboard clutter.
+1. Add live progress polling for chunked transcription so the dashboard can show chunk 1/N, 2/N, and retries during long jobs.
+2. Add retry controls for failed chunked transcription without adding more dashboard clutter.
 3. Run a real Zoom/Meet field test when an actual call is available.
 4. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.

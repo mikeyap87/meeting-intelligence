@@ -25,7 +25,9 @@ const state = {
     autoTranscribeAfterRecording: false
   },
   settings: {
-    transcriptionLimitBytes: 25 * 1024 * 1024
+    transcriptionLimitBytes: 25 * 1024 * 1024,
+    transcriptionChunkingEnabled: false,
+    transcriptionChunkBytes: 22 * 1024 * 1024
   }
 };
 
@@ -315,6 +317,11 @@ function sourceTypeLabel(recording) {
   return recording.sourceLabel || "Browser";
 }
 
+function canChunkMediaName(filename = "") {
+  const ext = filename.split(".").pop()?.toLowerCase() || "";
+  return ["mp3", "mp4", "m4a", "wav", "mov"].includes(ext);
+}
+
 function transcriptionReadiness(recording) {
   if (!recording) {
     return {
@@ -338,10 +345,31 @@ function transcriptionReadiness(recording) {
     };
   }
   if (recording.sizeBytes > state.settings.transcriptionLimitBytes) {
+    if (state.settings.transcriptionChunkingEnabled) {
+      if (!canChunkMediaName(recording.file || "")) {
+        return {
+          ok: false,
+          tone: "bad",
+          message: `This longer ${String(recording.file || "recording").split(".").pop()?.toUpperCase() || "file"} recording is above the one-pass limit. Use Desktop helper MP4 or upload MP4, M4A, MP3, or WAV for long-recording chunking.`
+        };
+      }
+      if (!state.setup.openai) {
+        return {
+          ok: false,
+          tone: "",
+          message: `This longer recording can be split into local audio chunks, but the OpenAI key is not configured.`
+        };
+      }
+      return {
+        ok: true,
+        tone: "good",
+        message: `Long Mac-readable recording ready: ${formatBytes(recording.sizeBytes)} will be split into local ${formatBytes(state.settings.transcriptionChunkBytes)} audio chunks before transcription.`
+      };
+    }
     return {
       ok: false,
       tone: "bad",
-      message: `This recording is ${formatBytes(recording.sizeBytes)}, above the current ${formatBytes(state.settings.transcriptionLimitBytes)} one-pass transcription limit. Keep the recording shorter for now; chunking is the next reliability upgrade.`
+      message: `This recording is ${formatBytes(recording.sizeBytes)}, above the current ${formatBytes(state.settings.transcriptionLimitBytes)} one-pass transcription limit. Chunking is not available on this machine yet.`
     };
   }
   if (!state.setup.openai) {
@@ -364,7 +392,8 @@ function renderSelectedStatus(recording) {
   const canRetry = Boolean(
     recording &&
     recording.transcriptionStatus === "failed" &&
-    recording.sizeBytes <= state.settings.transcriptionLimitBytes &&
+    (recording.sizeBytes <= state.settings.transcriptionLimitBytes || state.settings.transcriptionChunkingEnabled) &&
+    (recording.sizeBytes <= state.settings.transcriptionLimitBytes || canChunkMediaName(recording.file || "")) &&
     state.setup.openai
   );
   el.selectedStatus.textContent = readiness.message;
@@ -602,8 +631,13 @@ async function uploadSelectedFile() {
     return;
   }
 
-  if (file.size > state.settings.transcriptionLimitBytes) {
-    setUploadMessage(`That file is ${formatBytes(file.size)}. Keep uploads under ${formatBytes(state.settings.transcriptionLimitBytes)} until chunking is added.`, "bad");
+  if (file.size > state.settings.transcriptionLimitBytes && (!state.settings.transcriptionChunkingEnabled || !canChunkMediaName(file.name))) {
+    setUploadMessage(
+      state.settings.transcriptionChunkingEnabled
+        ? `That long ${file.name.split(".").pop()?.toUpperCase() || "file"} upload may not be readable by the Mac chunker. Use MP4, M4A, MP3, or WAV for long recordings.`
+        : `That file is ${formatBytes(file.size)}. Keep uploads under ${formatBytes(state.settings.transcriptionLimitBytes)} because chunking is not available on this machine yet.`,
+      "bad"
+    );
     return;
   }
 
@@ -630,7 +664,12 @@ async function uploadSelectedFile() {
   }
   el.uploadInput.value = "";
   await loadRecordings(data.recording.id);
-  setUploadMessage("Upload saved locally. Click Auto-transcribe when ready.", "good");
+  setUploadMessage(
+    file.size > state.settings.transcriptionLimitBytes
+      ? "Upload saved locally. Auto-transcribe will split it into local audio chunks first."
+      : "Upload saved locally. Click Auto-transcribe when ready.",
+    "good"
+  );
 }
 
 function createPipelineTestStream() {
@@ -871,7 +910,8 @@ async function autoTranscribe() {
   const canRetry = Boolean(
     recording &&
     recording.transcriptionStatus === "failed" &&
-    recording.sizeBytes <= state.settings.transcriptionLimitBytes &&
+    (recording.sizeBytes <= state.settings.transcriptionLimitBytes || state.settings.transcriptionChunkingEnabled) &&
+    (recording.sizeBytes <= state.settings.transcriptionLimitBytes || canChunkMediaName(recording.file || "")) &&
     state.setup.openai
   );
   if (!readiness.ok && !canRetry) {
@@ -881,7 +921,9 @@ async function autoTranscribe() {
     return;
   }
   el.autoTranscribeButton.disabled = true;
-  el.notesOutput.textContent = "Transcription requested. This will call OpenAI only if the local .env key is configured.";
+  el.notesOutput.textContent = recording.sizeBytes > state.settings.transcriptionLimitBytes
+    ? "Transcription requested. This longer recording will be split into local audio chunks before each chunk is sent to OpenAI."
+    : "Transcription requested. This will call OpenAI only if the local .env key is configured.";
   const response = await fetch(`/api/recordings/${state.selectedId}/transcribe`, {
     method: "POST"
   });
@@ -1039,6 +1081,8 @@ async function loadSettingsStatus() {
   if (!response.ok) return;
   const status = await response.json();
   state.settings.transcriptionLimitBytes = status.openai?.transcriptionLimitBytes || state.settings.transcriptionLimitBytes;
+  state.settings.transcriptionChunkingEnabled = Boolean(status.openai?.chunkingEnabled);
+  state.settings.transcriptionChunkBytes = status.openai?.chunkMaxBytes || state.settings.transcriptionChunkBytes;
   state.setup.openai = Boolean(status.openai?.configured);
   state.setup.helper = Boolean(status.desktopHelper?.ready);
   state.setup.storage = Boolean(status.storage?.recordingsDir);

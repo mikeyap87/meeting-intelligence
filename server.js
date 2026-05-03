@@ -11,9 +11,11 @@ const ASSETS_DIR = join(ROOT, "assets");
 const DATA_DIR = join(ROOT, "data");
 const RECORDINGS_DIR = join(ROOT, "artifacts", "recordings");
 const CONTROL_DIR = join(ROOT, "artifacts", "control");
+const TRANSCRIPTION_CHUNKS_DIR = join(ROOT, "artifacts", "transcription-chunks");
 const DB_PATH = join(DATA_DIR, "recordings.json");
 const DESKTOP_HELPER_DIR = join(ROOT, "desktop-helper");
 const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
+const SAFE_TRANSCRIPTION_CHUNK_BYTES = 22 * 1024 * 1024;
 let desktopJob = null;
 let desktopChild = null;
 
@@ -25,6 +27,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync(RECORDINGS_DIR, { recursive: true });
 mkdirSync(CONTROL_DIR, { recursive: true });
+mkdirSync(TRANSCRIPTION_CHUNKS_DIR, { recursive: true });
 
 function loadLocalEnv() {
   const envPath = join(ROOT, ".env");
@@ -84,6 +87,7 @@ function contentTypeFor(pathname) {
   if (ext === ".mp3") return "audio/mpeg";
   if (ext === ".wav") return "audio/wav";
   if (ext === ".m4a") return "audio/mp4";
+  if (ext === ".mov") return "video/quicktime";
   if (ext === ".ogg") return "audio/ogg";
   return "application/octet-stream";
 }
@@ -128,6 +132,10 @@ function mimeForFilename(filename = "") {
   return "application/octet-stream";
 }
 
+function canChunkMediaFile(filename = "") {
+  return [".mp3", ".mp4", ".m4a", ".wav", ".mov"].includes(extname(filename).toLowerCase());
+}
+
 function sourceTypeFor(value, fallback = "browser") {
   return ["browser", "upload", "desktop"].includes(value) ? value : fallback;
 }
@@ -143,6 +151,9 @@ function normalizeRecording(recording) {
     targetId: recording.targetId || "",
     archived: Boolean(recording.archived),
     transcriptionStatus: recording.transcriptionStatus || (recording.transcriptSegments?.length ? "ready" : "none"),
+    transcriptionMode: recording.transcriptionMode || "",
+    transcriptionChunkCount: Number(recording.transcriptionChunkCount || 0),
+    transcribedAt: recording.transcribedAt || "",
     structuredNotes: coerceStructuredNotes(recording.structuredNotes),
     failureReason: recording.failureReason || "",
     chats: Array.isArray(recording.chats) ? recording.chats : []
@@ -463,7 +474,9 @@ function settingsStatus() {
       configured: Boolean(process.env.OPENAI_API_KEY),
       transcriptionModel: process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe",
       chatModel: process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini",
-      transcriptionLimitBytes: MAX_TRANSCRIPTION_BYTES
+      transcriptionLimitBytes: MAX_TRANSCRIPTION_BYTES,
+      chunkingEnabled: process.platform === "darwin" && existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
+      chunkMaxBytes: SAFE_TRANSCRIPTION_CHUNK_BYTES
     },
     storage: {
       privacyMode: "local",
@@ -527,6 +540,79 @@ function runDesktopHelperJson(args) {
       }
     });
   });
+}
+
+function runDesktopHelperRaw(args) {
+  return new Promise((resolve, reject) => {
+    const scriptPath = join(ROOT, "script", "build_and_run.sh");
+    if (!existsSync(scriptPath)) {
+      const error = new Error("Desktop helper run script is missing.");
+      error.statusCode = 404;
+      reject(error);
+      return;
+    }
+
+    const child = spawn(scriptPath, args, {
+      cwd: ROOT,
+      env: process.env
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += String(chunk || "");
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += String(chunk || "");
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code !== 0) {
+        const error = new Error(stderr.trim() || stdout.trim() || "Desktop helper command failed.");
+        error.statusCode = 500;
+        reject(error);
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+}
+
+async function createTranscriptionChunks(recording, filePath) {
+  if (process.platform !== "darwin") {
+    const error = new Error("Long-recording chunking currently requires macOS AVFoundation.");
+    error.statusCode = 501;
+    throw error;
+  }
+  if (!canChunkMediaFile(recording.file || filePath)) {
+    const error = new Error("Long transcription chunking supports MP4, M4A, MP3, WAV, and MOV files. For long recordings, use the Desktop helper or upload one of those formats.");
+    error.statusCode = 415;
+    throw error;
+  }
+  const chunkDir = join(TRANSCRIPTION_CHUNKS_DIR, recording.id);
+  const stdout = await runDesktopHelperRaw([
+    "chunk",
+    "--input",
+    filePath,
+    "--output-dir",
+    chunkDir,
+    "--max-bytes",
+    String(SAFE_TRANSCRIPTION_CHUNK_BYTES)
+  ]);
+  const jsonStart = stdout.indexOf("{");
+  const payload = JSON.parse(jsonStart >= 0 ? stdout.slice(jsonStart) : stdout);
+  const chunks = Array.isArray(payload.chunks) ? payload.chunks : [];
+  if (!chunks.length) {
+    const error = new Error("The recording could not be split into transcription chunks.");
+    error.statusCode = 502;
+    throw error;
+  }
+  const oversized = chunks.find((chunk) => Number(chunk.sizeBytes || 0) > MAX_TRANSCRIPTION_BYTES);
+  if (oversized) {
+    const error = new Error("A generated transcription chunk is still larger than OpenAI's upload limit.");
+    error.statusCode = 413;
+    throw error;
+  }
+  return chunks;
 }
 
 function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targetId, captureTarget }) {
@@ -650,21 +736,53 @@ async function transcribeRecording(recording) {
   }
 
   const size = statSync(filePath).size;
-  if (size > MAX_TRANSCRIPTION_BYTES) {
-    const error = new Error("Recording is larger than the 25 MB transcription limit. Shorten it or add chunking first.");
-    error.statusCode = 413;
-    throw error;
+  if (size <= MAX_TRANSCRIPTION_BYTES) {
+    const transcript = await transcribeFileWithOpenAi({
+      apiKey,
+      filePath,
+      filename: recording.file,
+      mimeType: recording.mimeType || "video/webm"
+    });
+    return { transcript, chunkCount: 1, mode: "direct" };
   }
 
+  const chunks = await createTranscriptionChunks(recording, filePath);
+  const parts = [];
+  for (const [index, chunk] of chunks.entries()) {
+    const chunkPath = String(chunk.path || "");
+    if (!chunkPath || !existsSync(chunkPath)) {
+      const error = new Error("A generated transcription chunk is missing from local storage.");
+      error.statusCode = 502;
+      throw error;
+    }
+    const text = await transcribeFileWithOpenAi({
+      apiKey,
+      filePath: chunkPath,
+      filename: String(chunk.file || `chunk-${index + 1}.m4a`),
+      mimeType: String(chunk.mimeType || "audio/mp4"),
+      prompt: index > 0 ? "Continue transcribing the same meeting. Preserve context and do not repeat previous sections." : ""
+    });
+    const offset = Number(chunk.startSeconds || 0);
+    parts.push(offsetTranscript(text, offset));
+  }
+  return {
+    transcript: parts.filter(Boolean).join("\n").trim(),
+    chunkCount: chunks.length,
+    mode: "chunked"
+  };
+}
+
+async function transcribeFileWithOpenAi({ apiKey, filePath, filename, mimeType, prompt = "" }) {
   const model = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
   const bytes = readFileSync(filePath);
   const form = new FormData();
-  form.append("file", new Blob([bytes], { type: recording.mimeType || "video/webm" }), recording.file);
+  form.append("file", new Blob([bytes], { type: mimeType }), filename);
   form.append("model", model);
   form.append("language", process.env.OPENAI_TRANSCRIPTION_LANGUAGE || "en");
   form.append("temperature", "0");
   form.append("response_format", model === "whisper-1" ? "verbose_json" : "json");
   if (model === "whisper-1") form.append("timestamp_granularities[]", "segment");
+  if (prompt && model !== "gpt-4o-transcribe-diarize") form.append("prompt", prompt);
 
   const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
@@ -692,6 +810,26 @@ async function transcribeRecording(recording) {
     throw error;
   }
   return transcript;
+}
+
+function offsetTranscript(text, offsetSeconds) {
+  if (!offsetSeconds) return text;
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((line, index) => {
+      const trimmed = line.trim();
+      if (!trimmed) return "";
+      const match = trimmed.match(/^\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*(.+)$/);
+      if (match) {
+        const hours = match[3] ? Number(match[1]) : 0;
+        const minutes = match[3] ? Number(match[2]) : Number(match[1]);
+        const seconds = match[3] ? Number(match[3]) : Number(match[2]);
+        return `[${formatTime(offsetSeconds + hours * 3600 + minutes * 60 + seconds)}] ${match[4]}`;
+      }
+      return `[${formatTime(offsetSeconds + index * 20)}] ${trimmed}`;
+    })
+    .filter(Boolean);
+  return lines.join("\n");
 }
 
 const server = createServer(async (req, res) => {
@@ -840,11 +978,15 @@ const server = createServer(async (req, res) => {
       recording.transcriptionStatus = "transcribing";
       writeDb(db);
       try {
-        const transcript = await transcribeRecording(recording);
+        const transcriptionResult = await transcribeRecording(recording);
+        const transcript = transcriptionResult.transcript;
         recording.transcriptText = transcript;
         recording.transcriptSegments = toTranscriptSegments(transcript);
         recording.status = "ready";
         recording.transcriptionStatus = "ready";
+        recording.transcriptionMode = transcriptionResult.mode;
+        recording.transcriptionChunkCount = transcriptionResult.chunkCount;
+        recording.transcribedAt = new Date().toISOString();
         recording.notes = answerFromTranscript(recording, "summary");
         recording.failureReason = "";
         try {

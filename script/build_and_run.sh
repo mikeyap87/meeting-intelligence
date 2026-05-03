@@ -26,6 +26,10 @@ case "$MODE" in
     shift
     exec "$APP_BINARY" record "$@"
     ;;
+  chunk)
+    shift
+    exec "$APP_BINARY" chunk "$@"
+    ;;
   --debug|debug)
     shift || true
     lldb -- "$APP_BINARY" "${@:-status}"
@@ -43,7 +47,7 @@ case "$MODE" in
     echo "MeetingDesktopHelper built and status check completed."
     ;;
   *)
-    echo "usage: $0 [status|run|targets|record|--debug|--logs|--telemetry|--verify]" >&2
+    echo "usage: $0 [status|run|targets|record|chunk|--debug|--logs|--telemetry|--verify]" >&2
     exit 2
     ;;
 esac

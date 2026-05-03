@@ -13,6 +13,9 @@ struct HelperOptions {
     var targetID: UInt32?
     var captureTarget = "Main display"
     var stopFilePath = ""
+    var inputPath = ""
+    var outputDir = ""
+    var maxBytes = 24_000_000
 }
 
 @main
@@ -27,6 +30,8 @@ struct MeetingDesktopHelper {
                 try await printTargets()
             case "record":
                 try await record(options: options)
+            case "chunk":
+                try await chunkRecording(options: options)
             default:
                 printUsage()
                 Foundation.exit(2)
@@ -71,6 +76,15 @@ func parseOptions(_ arguments: [String]) throws -> HelperOptions {
         case "--stop-file":
             options.stopFilePath = value
             index += 2
+        case "--input":
+            options.inputPath = value
+            index += 2
+        case "--output-dir":
+            options.outputDir = value
+            index += 2
+        case "--max-bytes":
+            options.maxBytes = Int(value) ?? options.maxBytes
+            index += 2
         case "--help", "-h":
             printUsage()
             Foundation.exit(0)
@@ -87,6 +101,7 @@ func printUsage() {
       MeetingDesktopHelper status
       MeetingDesktopHelper targets
       MeetingDesktopHelper record --duration 30 --title "Zoom test" --target-type display --target-id 1 --server http://127.0.0.1:5217 --stop-file /tmp/meeting-stop
+      MeetingDesktopHelper chunk --input artifacts/recordings/example.mp4 --output-dir artifacts/transcription-chunks/example --max-bytes 24000000
     """)
 }
 
@@ -245,6 +260,136 @@ func record(options: HelperOptions) async throws {
     try await output.finish()
     try await registerRecording(filename: filename, outputURL: outputURL, options: options)
     print("Registered desktop recording: \(filename)")
+}
+
+func chunkRecording(options: HelperOptions) async throws {
+    guard !options.inputPath.isEmpty else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 50, userInfo: [NSLocalizedDescriptionKey: "Provide --input for chunking."])
+    }
+    guard !options.outputDir.isEmpty else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 51, userInfo: [NSLocalizedDescriptionKey: "Provide --output-dir for chunking."])
+    }
+
+    let inputURL = URL(fileURLWithPath: options.inputPath)
+    let outputURL = URL(fileURLWithPath: options.outputDir, isDirectory: true)
+    guard FileManager.default.fileExists(atPath: inputURL.path) else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 52, userInfo: [NSLocalizedDescriptionKey: "Input recording was not found."])
+    }
+
+    if FileManager.default.fileExists(atPath: outputURL.path) {
+        try FileManager.default.removeItem(at: outputURL)
+    }
+    try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+
+    let sourceSize = try fileSize(at: inputURL)
+    let asset = AVURLAsset(url: inputURL)
+    let duration = try await asset.load(.duration)
+    let durationSeconds = CMTimeGetSeconds(duration)
+    guard durationSeconds.isFinite && durationSeconds > 0 else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 53, userInfo: [NSLocalizedDescriptionKey: "Recording duration could not be read for chunking."])
+    }
+    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    guard !audioTracks.isEmpty else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 54, userInfo: [NSLocalizedDescriptionKey: "Recording has no readable audio track for transcription chunking."])
+    }
+
+    let safeMaxBytes = max(1_000_000, options.maxBytes)
+    var segmentCount = max(1, Int(ceil(durationSeconds / 600.0)))
+    var chunks: [[String: Any]] = []
+
+    for _ in 0..<6 {
+        try clearDirectory(outputURL)
+        chunks = []
+        let segmentDuration = max(15.0, durationSeconds / Double(segmentCount))
+        var index = 0
+        var startSeconds = 0.0
+
+        while startSeconds < durationSeconds - 0.05 {
+            let endSeconds = min(durationSeconds, startSeconds + segmentDuration)
+            let chunkURL = outputURL.appendingPathComponent(String(format: "chunk-%03d.m4a", index + 1))
+            try await exportAudioChunk(
+                asset: asset,
+                outputURL: chunkURL,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds
+            )
+            let bytes = try fileSize(at: chunkURL)
+            chunks.append([
+                "file": chunkURL.lastPathComponent,
+                "path": chunkURL.path,
+                "startSeconds": startSeconds,
+                "endSeconds": endSeconds,
+                "sizeBytes": bytes,
+                "mimeType": "audio/mp4"
+            ])
+            index += 1
+            startSeconds = endSeconds
+        }
+
+        let largestChunk = chunks.map { $0["sizeBytes"] as? Int ?? 0 }.max() ?? 0
+        if largestChunk <= safeMaxBytes || segmentDuration <= 16 {
+            break
+        }
+        segmentCount = max(segmentCount + 1, Int(ceil(Double(segmentCount) * 1.45)))
+    }
+
+    let payload: [String: Any] = [
+        "input": inputURL.path,
+        "outputDir": outputURL.path,
+        "durationSeconds": durationSeconds,
+        "sourceSizeBytes": sourceSize,
+        "maxBytes": safeMaxBytes,
+        "chunks": chunks
+    ]
+    let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+    print(String(decoding: data, as: UTF8.self))
+}
+
+func clearDirectory(_ url: URL) throws {
+    let contents = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+    for item in contents {
+        try FileManager.default.removeItem(at: item)
+    }
+}
+
+func fileSize(at url: URL) throws -> Int {
+    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    return attributes[.size] as? Int ?? 0
+}
+
+final class ExportSessionBox: @unchecked Sendable {
+    let session: AVAssetExportSession
+
+    init(_ session: AVAssetExportSession) {
+        self.session = session
+    }
+}
+
+func exportAudioChunk(asset: AVURLAsset, outputURL: URL, startSeconds: Double, endSeconds: Double) async throws {
+    guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+        throw NSError(domain: "MeetingDesktopHelper", code: 55, userInfo: [NSLocalizedDescriptionKey: "This recording format cannot be exported into transcription chunks on this Mac."])
+    }
+    session.outputURL = outputURL
+    session.outputFileType = .m4a
+    let start = CMTime(seconds: startSeconds, preferredTimescale: 600)
+    let end = CMTime(seconds: endSeconds, preferredTimescale: 600)
+    session.timeRange = CMTimeRange(start: start, end: end)
+
+    let box = ExportSessionBox(session)
+    try await withCheckedThrowingContinuation { continuation in
+        box.session.exportAsynchronously {
+            switch box.session.status {
+            case .completed:
+                continuation.resume()
+            case .failed:
+                continuation.resume(throwing: box.session.error ?? NSError(domain: "MeetingDesktopHelper", code: 56, userInfo: [NSLocalizedDescriptionKey: "Audio chunk export failed."]))
+            case .cancelled:
+                continuation.resume(throwing: NSError(domain: "MeetingDesktopHelper", code: 57, userInfo: [NSLocalizedDescriptionKey: "Audio chunk export was cancelled."]))
+            default:
+                continuation.resume(throwing: NSError(domain: "MeetingDesktopHelper", code: 58, userInfo: [NSLocalizedDescriptionKey: "Audio chunk export did not complete."]))
+            }
+        }
+    }
 }
 
 final class StopController: @unchecked Sendable {

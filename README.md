@@ -71,6 +71,12 @@ List recordable displays and windows:
 ./script/build_and_run.sh targets
 ```
 
+Split a Mac-readable recording into local audio chunks for long transcription:
+
+```bash
+./script/build_and_run.sh chunk --input artifacts/recordings/example.mp4 --output-dir artifacts/transcription-chunks/example --max-bytes 23068672
+```
+
 Record a short desktop capture after granting Screen Recording and Microphone:
 
 ```bash
@@ -89,6 +95,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
 - Selected-recording transcription readiness status before provider calls.
+- Long recordings can be split into local `.m4a` audio chunks before OpenAI transcription.
 - Optional auto-transcribe-after-recording preference with an in-app transmission warning.
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
@@ -109,7 +116,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Public share links.
 - Team auth.
 
-Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`.
+Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`. Longer recordings are chunked locally first when the Mac helper can read the media file.
 
 The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. It can now be stopped early from the dashboard and still finalize/register the recording. Real meeting quality still depends on the selected app/window and clear speech.
 

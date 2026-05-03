@@ -12,4 +12,6 @@ desktop-helper/.build
 .swiftpm-module-cache
 artifacts/recordings/*
 !artifacts/recordings/.gitkeep
+artifacts/transcription-chunks/*
+!artifacts/transcription-chunks/.gitkeep
 data/recordings.json
