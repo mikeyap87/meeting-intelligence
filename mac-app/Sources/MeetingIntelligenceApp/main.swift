@@ -49,6 +49,8 @@ final class LocalServerController: ObservableObject {
 
     @Published private(set) var state: State = .starting
     @Published private(set) var statusText = "Starting local dashboard..."
+    @Published private(set) var projectFolder: URL?
+    @Published private(set) var logFile: URL?
 
     private var process: Process?
     private var startedByApp = false
@@ -75,10 +77,14 @@ final class LocalServerController: ObservableObject {
                         state = .ready
                         return
                     }
+                    if let process, !process.isRunning {
+                        state = .failed("The local server stopped before it became ready. The port may already be in use, Node may be missing a dependency, or server.js may have failed. Open Logs for the exact message.")
+                        return
+                    }
                     statusText = "Starting local dashboard... \(attempt)"
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }
-                state = .failed("The local dashboard did not respond. Open the project folder and check meeting-intelligence-app.log.")
+                state = .failed("The local dashboard did not respond on 127.0.0.1:5217. The port may be busy or the server may have failed. Open Logs for details.")
             } catch {
                 state = .failed(error.localizedDescription)
             }
@@ -97,9 +103,29 @@ final class LocalServerController: ObservableObject {
         process.terminate()
     }
 
+    func openProjectFolder() {
+        do {
+            let root = try projectRoot()
+            NSWorkspace.shared.open(root)
+        } catch {
+            if let projectFolder {
+                NSWorkspace.shared.open(projectFolder)
+            }
+        }
+    }
+
+    func openLogFile() {
+        let candidate = logFile ?? projectFolder?.appendingPathComponent("meeting-intelligence-app.log")
+        if let candidate, FileManager.default.fileExists(atPath: candidate.path) {
+            NSWorkspace.shared.open(candidate)
+        }
+    }
+
     private func startServerProcess() throws {
         let root = try projectRoot()
         let logURL = root.appendingPathComponent("meeting-intelligence-app.log")
+        self.projectFolder = root
+        self.logFile = logURL
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
         let logHandle = try FileHandle(forWritingTo: logURL)
         try logHandle.seekToEnd()
@@ -135,7 +161,7 @@ final class LocalServerController: ObservableObject {
         throw NSError(
             domain: "MeetingIntelligenceApp",
             code: 2,
-            userInfo: [NSLocalizedDescriptionKey: "Could not find \(name). Install Node.js or add it to ~/.local/bin, /opt/homebrew/bin, or /usr/local/bin."]
+            userInfo: [NSLocalizedDescriptionKey: "Meeting Intelligence could not find Node.js. Install Node.js or add it to ~/.local/bin, /opt/homebrew/bin, or /usr/local/bin, then reopen the app."]
         )
     }
 
@@ -145,6 +171,7 @@ final class LocalServerController: ObservableObject {
             if !text.isEmpty {
                 let url = URL(fileURLWithPath: text, isDirectory: true)
                 if FileManager.default.fileExists(atPath: url.appendingPathComponent("server.js").path) {
+                    projectFolder = url
                     return url
                 }
             }
@@ -152,13 +179,14 @@ final class LocalServerController: ObservableObject {
 
         let fallback = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         if FileManager.default.fileExists(atPath: fallback.appendingPathComponent("server.js").path) {
+            projectFolder = fallback
             return fallback
         }
 
         throw NSError(
             domain: "MeetingIntelligenceApp",
             code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "Could not find the Meeting Intelligence project folder."]
+            userInfo: [NSLocalizedDescriptionKey: "Meeting Intelligence could not find its project folder. Rebuild the app from the project folder so ProjectRoot.txt points at the local dashboard."]
         )
     }
 
@@ -184,18 +212,18 @@ struct ContentView: View {
         case .ready:
             DashboardWebView(url: server.url)
         case .starting:
-            LaunchStatusView(title: "Meeting Intelligence", message: server.statusText, failedMessage: nil, retry: server.retry)
+            LaunchStatusView(title: "Meeting Intelligence", message: server.statusText, failedMessage: nil)
         case .failed(let message):
-            LaunchStatusView(title: "Meeting Intelligence", message: "The dashboard could not start.", failedMessage: message, retry: server.retry)
+            LaunchStatusView(title: "Meeting Intelligence", message: "The dashboard could not start.", failedMessage: message)
         }
     }
 }
 
 struct LaunchStatusView: View {
+    @EnvironmentObject private var server: LocalServerController
     let title: String
     let message: String
     let failedMessage: String?
-    let retry: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -211,8 +239,14 @@ struct LaunchStatusView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 560)
                 HStack {
-                    Button("Retry", action: retry)
+                    Button("Retry", action: server.retry)
                         .keyboardShortcut(.defaultAction)
+                    Button("Open Project Folder") {
+                        server.openProjectFolder()
+                    }
+                    Button("Open Logs") {
+                        server.openLogFile()
+                    }
                     Button("Open in Browser") {
                         NSWorkspace.shared.open(dashboardURL)
                     }

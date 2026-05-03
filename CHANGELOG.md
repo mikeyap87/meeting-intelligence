@@ -25,3 +25,4 @@
 - Changed the left navigation from page-scroll jumps into app-style section switching, moved recording management actions into Library, and widened Notes actions so buttons stay inside the page.
 - Added the approved Private Recorder logo into the dashboard chrome, added selected-recording transcription readiness/preflight messaging, and tightened mobile Notes layout so actions stay inside the viewport.
 - Added long-recording transcription resilience: the Mac helper can export local `.m4a` audio chunks, the Node transcription flow sends chunked audio under the OpenAI limit, and the dashboard now treats longer recordings as transcribable when chunking is available.
+- Added V1 finish-line polish: background transcription job progress/retry, a real meeting readiness card, clearer Mac app startup failure actions, and final V1 checklist docs.

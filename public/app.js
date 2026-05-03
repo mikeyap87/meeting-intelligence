@@ -11,6 +11,8 @@ const state = {
   recordings: [],
   desktopTargets: [],
   desktopJobStartedAt: "",
+  transcriptionPollId: null,
+  fieldTest: null,
   tourStep: 0,
   tourActive: false,
   setup: {
@@ -19,6 +21,8 @@ const state = {
     openai: false,
     helper: false,
     targets: false,
+    screen: false,
+    microphone: false,
     sampleRecording: false
   },
   preferences: {
@@ -70,6 +74,10 @@ const el = {
   stopDesktopButton: document.querySelector("#stopDesktopButton"),
   storageStatus: document.querySelector("#storageStatus"),
   autoTranscribeToggle: document.querySelector("#autoTranscribeToggle"),
+  fieldTestStatus: document.querySelector("#fieldTestStatus"),
+  fieldTestDetail: document.querySelector("#fieldTestDetail"),
+  fieldTestChecklist: document.querySelector("#fieldTestChecklist"),
+  startFieldTestButton: document.querySelector("#startFieldTestButton"),
   sessionCard: document.querySelector("#sessionCard"),
   sessionTarget: document.querySelector("#sessionTarget"),
   sessionDetail: document.querySelector("#sessionDetail"),
@@ -175,6 +183,24 @@ function loadPreferences() {
   }
 }
 
+function loadFieldTest() {
+  try {
+    state.fieldTest = JSON.parse(localStorage.getItem("meeting-intelligence-field-test") || "null");
+  } catch {
+    state.fieldTest = null;
+  }
+}
+
+function saveFieldTest(recording) {
+  state.fieldTest = {
+    passedAt: new Date().toISOString(),
+    recordingId: recording.id,
+    title: recording.title
+  };
+  localStorage.setItem("meeting-intelligence-field-test", JSON.stringify(state.fieldTest));
+  renderFieldTestCard();
+}
+
 function savePreferences() {
   localStorage.setItem("meeting-intelligence-preferences", JSON.stringify(state.preferences));
 }
@@ -216,6 +242,11 @@ function renderSetupChecklist() {
       detail: state.setup.targets ? "Displays/windows are available" : "Grant Screen Recording permission"
     },
     {
+      key: "microphone",
+      label: "Microphone",
+      detail: state.setup.microphone ? "Microphone permission is ready" : "Grant Microphone permission"
+    },
+    {
       key: "sampleRecording",
       label: "Smoke recording",
       detail: state.setup.sampleRecording ? "At least one local recording exists" : "Run local test or helper test once"
@@ -231,6 +262,26 @@ function renderSetupChecklist() {
         <small>${escapeHtml(item.detail)}</small>
       </div>
     `)
+    .join("");
+}
+
+function renderFieldTestCard() {
+  if (!el.fieldTestStatus || !el.fieldTestChecklist) return;
+  const passed = Boolean(state.fieldTest?.passedAt);
+  el.fieldTestStatus.textContent = passed
+    ? `Passed ${new Date(state.fieldTest.passedAt).toLocaleString()}`
+    : "Needs 60-second field test";
+  el.fieldTestDetail.textContent = passed
+    ? `Last passed with "${state.fieldTest.title || "Desktop recording"}".`
+    : "Use Desktop helper for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.";
+  const items = [
+    ["helper", "Helper"],
+    ["screen", "Screen"],
+    ["microphone", "Mic"],
+    ["openai", "OpenAI"]
+  ];
+  el.fieldTestChecklist.innerHTML = items
+    .map(([key, label]) => `<span class="${state.setup[key] ? "ready" : ""}">${state.setup[key] ? "Ready" : "Todo"}: ${escapeHtml(label)}</span>`)
     .join("");
 }
 
@@ -334,14 +385,17 @@ function transcriptionReadiness(recording) {
     return {
       ok: true,
       tone: "good",
-      message: `Transcript ready. File size: ${formatBytes(recording.sizeBytes)}.`
+      message: recording.transcriptionMode === "chunked"
+        ? `Transcript ready from ${recording.transcriptionChunkCount || "multiple"} local audio chunks. File size: ${formatBytes(recording.sizeBytes)}.`
+        : `Transcript ready. File size: ${formatBytes(recording.sizeBytes)}.`
     };
   }
   if (recording.transcriptionStatus === "transcribing") {
+    const job = recording.transcriptionJob || {};
     return {
       ok: false,
       tone: "",
-      message: "Transcription is running. Keep this app open until it finishes."
+      message: job.message || "Transcription is running. Keep this app open until it finishes."
     };
   }
   if (recording.sizeBytes > state.settings.transcriptionLimitBytes) {
@@ -400,6 +454,7 @@ function renderSelectedStatus(recording) {
   el.selectedStatus.className = `selected-status ${readiness.tone}`.trim();
   el.autoTranscribeButton.disabled = Boolean(recording) && !readiness.ok && !canRetry;
   el.autoTranscribeButton.title = readiness.ok || !recording ? "" : readiness.message;
+  el.autoTranscribeButton.textContent = recording?.transcriptionStatus === "failed" ? "Retry transcription" : "Auto-transcribe";
 }
 
 function desktopTargetKey(target) {
@@ -812,6 +867,75 @@ function selectRecording(id) {
   renderSelectedStatus(recording);
   renderChat(recording);
   renderRecordings();
+  if (isTranscriptionActive(recording.transcriptionJob || {})) {
+    void pollTranscriptionStatus(recording.id);
+  }
+}
+
+function transcriptionProgressText(job = {}) {
+  if (job.status === "chunking") return job.message || "Splitting recording into local audio chunks...";
+  if (job.status === "transcribing") {
+    if (job.totalChunks > 1) return job.message || `Transcribing chunk ${job.currentChunk} of ${job.totalChunks}...`;
+    return job.message || "Transcribing the recording...";
+  }
+  if (job.status === "generating_notes") return job.message || "Generating meeting notes...";
+  if (job.status === "ready") return job.message || "Transcription and notes are ready.";
+  if (job.status === "failed") return job.failureReason || "Transcription failed.";
+  return job.message || "Preparing transcription...";
+}
+
+function isTranscriptionActive(job = {}) {
+  return ["preparing", "chunking", "transcribing", "generating_notes"].includes(job.status);
+}
+
+async function pollTranscriptionStatus(id) {
+  clearInterval(state.transcriptionPollId);
+  const tick = async () => {
+    const response = await fetch(`/api/recordings/${id}/transcribe/status`);
+    const data = await response.json();
+    if (!response.ok) {
+      clearInterval(state.transcriptionPollId);
+      state.transcriptionPollId = null;
+      el.autoTranscribeButton.disabled = false;
+      el.notesOutput.textContent = data.error || "Could not check transcription status.";
+      return false;
+    }
+    const job = data.job || {};
+    if (data.recording) {
+      const index = state.recordings.findIndex((item) => item.id === data.recording.id);
+      if (index >= 0) state.recordings[index] = data.recording;
+      else state.recordings.unshift(data.recording);
+      if (state.selectedId === data.recording.id) {
+        el.transcriptInput.value = data.recording.transcriptText || "";
+        el.notesOutput.textContent = isTranscriptionActive(job) ? transcriptionProgressText(job) : notesText(data.recording);
+        renderSelectedStatus(data.recording);
+        renderChat(data.recording);
+      }
+      renderRecordings();
+    }
+    updateSessionCard({
+      target: "Transcription",
+      detail: transcriptionProgressText(job),
+      elapsedMs: job.startedAt ? Math.max(0, Date.now() - new Date(job.startedAt).getTime()) : 0,
+      durationMs: job.totalChunks > 0 ? job.totalChunks * 1000 : 0
+    });
+    const active = isTranscriptionActive(job);
+    if (!active) {
+      clearInterval(state.transcriptionPollId);
+      state.transcriptionPollId = null;
+      el.autoTranscribeButton.disabled = false;
+      if (job.status === "ready") setCaptureMessage("Automatic transcription completed and the meeting notes were refreshed.", "good");
+      if (job.status === "failed") setCaptureMessage("Automatic transcription failed. Use Retry transcription after checking the status message.", "bad");
+      await loadRecordings(id);
+    }
+    return active;
+  };
+  const active = await tick();
+  if (active && !state.transcriptionPollId) {
+    state.transcriptionPollId = setInterval(() => {
+      void tick();
+    }, 1200);
+  }
 }
 
 async function saveTranscript() {
@@ -928,15 +1052,14 @@ async function autoTranscribe() {
     method: "POST"
   });
   const data = await response.json();
-  el.autoTranscribeButton.disabled = false;
   if (!response.ok) {
+    el.autoTranscribeButton.disabled = false;
     el.notesOutput.textContent = data.error || "Automatic transcription is not connected yet.";
     renderSelectedStatus(data.recording || recording);
     setCaptureMessage("Automatic transcription did not run. The local recorder still works.", "bad");
     return;
   }
-  await loadRecordings(data.recording.id);
-  setCaptureMessage("Automatic transcription completed and the meeting notes were refreshed.", "good");
+  await pollTranscriptionStatus(data.recording.id);
 }
 
 async function generateNotes() {
@@ -1001,6 +1124,30 @@ async function startDesktopRecording() {
     return;
   }
   await pollDesktopJob();
+}
+
+function setupFieldTest() {
+  setActiveView("recorder");
+  el.titleInput.value = "60-second real meeting test";
+  el.recordingTitle.textContent = "60-second real meeting test";
+  el.desktopDurationInput.value = "60";
+  setCaptureMessage("Field test ready: choose the Zoom/Meet window or display, then click Start helper. After it saves, transcribe it and ask one question.", "good");
+  updateSessionCard({
+    target: "60-second field test",
+    detail: "Use Desktop helper, then transcribe and ask one question to mark V1 as field-tested.",
+    elapsedMs: 0,
+    durationMs: 60000
+  });
+}
+
+function maybeMarkFieldTestPassed(recording) {
+  if (!recording) return;
+  const hasRealLength = Number(recording.durationMs || 0) >= 55000;
+  const hasTranscript = recording.transcriptionStatus === "ready";
+  const hasChat = Array.isArray(recording.chats) && recording.chats.some((message) => message.role === "user");
+  if (recording.sourceType === "desktop" && hasRealLength && hasTranscript && hasChat) {
+    saveFieldTest(recording);
+  }
 }
 
 async function stopDesktopRecording() {
@@ -1074,6 +1221,7 @@ async function ask(question) {
   const data = await response.json();
   if (!response.ok) return alert(data.error || "Could not answer.");
   await loadRecordings(data.recording.id);
+  maybeMarkFieldTestPassed(data.recording);
 }
 
 async function loadSettingsStatus() {
@@ -1088,6 +1236,7 @@ async function loadSettingsStatus() {
   state.setup.storage = Boolean(status.storage?.recordingsDir);
   state.setup.macApp = Boolean(status.macApp?.bundleExists);
   renderSetupChecklist();
+  renderFieldTestCard();
   renderSelectedStatus(selectedRecording());
   el.settingsStatus.textContent = status.openai?.configured
     ? `OpenAI ready / ${status.openai.transcriptionModel}`
@@ -1099,8 +1248,23 @@ async function loadSettingsStatus() {
     : "Helper not installed yet";
   el.storageStatus.textContent = `${status.storage?.privacyMode || "local"} / ${status.openai?.configured ? "provider gated" : "no provider key"}`;
   if (status.desktopHelper?.ready) {
+    await loadDesktopPermissions();
     await loadDesktopTargets();
   }
+}
+
+async function loadDesktopPermissions() {
+  try {
+    const response = await fetch("/api/desktop/permissions");
+    const data = await response.json();
+    state.setup.screen = Boolean(data.screenRecordingGranted);
+    state.setup.microphone = data.microphoneStatus === "authorized";
+  } catch {
+    state.setup.screen = false;
+    state.setup.microphone = false;
+  }
+  renderSetupChecklist();
+  renderFieldTestCard();
 }
 
 async function loadDesktopTargets() {
@@ -1116,6 +1280,7 @@ async function loadDesktopTargets() {
     state.desktopTargets = targets;
     state.setup.targets = targets.length > 0;
     renderSetupChecklist();
+    renderFieldTestCard();
     if (!targets.length) {
       el.desktopTargetSelect.innerHTML = `<option value="">No targets found</option>`;
       return;
@@ -1138,6 +1303,7 @@ async function loadDesktopTargets() {
   } catch (error) {
     state.setup.targets = false;
     renderSetupChecklist();
+    renderFieldTestCard();
     el.desktopTargetSelect.innerHTML = `<option value="">Targets unavailable</option>`;
     el.helperStatus.textContent = error.message || "Desktop targets unavailable.";
   } finally {
@@ -1246,6 +1412,7 @@ el.stopDesktopButton.addEventListener("click", () => stopDesktopRecording().catc
   el.helperStatus.textContent = error.message || "Could not stop helper.";
 }));
 el.refreshTargetsButton.addEventListener("click", () => loadDesktopTargets());
+el.startFieldTestButton.addEventListener("click", setupFieldTest);
 el.autoTranscribeToggle.addEventListener("change", () => {
   if (el.autoTranscribeToggle.checked) {
     const ok = confirm("Auto-transcribe will send future completed recordings to OpenAI using your local API key. The recording stays saved locally, but the audio/video is transmitted for transcription. Turn this on?");
@@ -1293,7 +1460,9 @@ window.addEventListener("hashchange", () => setActiveView(viewFromHash(), { scro
 
 setActiveView(viewFromHash(), { scroll: false });
 loadPreferences();
+loadFieldTest();
 updateSessionCard();
+renderFieldTestCard();
 loadSettingsStatus();
 loadRecordings();
 window.setTimeout(() => startTour(), 900);

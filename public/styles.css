@@ -333,6 +333,38 @@ button {
   line-height: 1.35;
 }
 
+.real-test-card {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+}
+
+.real-test-card p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.mini-checklist {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mini-checklist span {
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  color: var(--muted);
+  padding: 9px 10px;
+  font-size: 13px;
+}
+
+.mini-checklist span.ready {
+  color: #bff4ec;
+  border-color: rgba(88, 214, 199, 0.35);
+  background: rgba(88, 214, 199, 0.08);
+}
+
 .compact-action {
   min-height: 34px;
   margin-top: 10px;
@@ -1152,7 +1184,8 @@ textarea {
 
   .session-card,
   .library-tools,
-  .inline-actions {
+  .inline-actions,
+  .mini-checklist {
     grid-template-columns: 1fr;
   }
 

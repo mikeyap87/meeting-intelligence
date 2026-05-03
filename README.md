@@ -96,6 +96,8 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
 - Selected-recording transcription readiness status before provider calls.
 - Long recordings can be split into local `.m4a` audio chunks before OpenAI transcription.
+- Live transcription progress for preparing, chunking, transcribing, notes generation, failure, and retry.
+- Real meeting test checklist for helper, screen permission, microphone permission, and OpenAI readiness.
 - Optional auto-transcribe-after-recording preference with an in-app transmission warning.
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
@@ -129,3 +131,13 @@ The dashboard now includes a guided first-run tour and a Help panel for the main
 The Mac app bundle uses the approved Private Recorder icon generated for this project.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.
+
+## Final V1 Checklist
+
+- App opens from `dist/Meeting Intelligence.app`.
+- Desktop helper lists windows/displays.
+- 60-second desktop recording saves.
+- Long MP4 chunk smoke test passes.
+- OpenAI transcription works.
+- Notes and chat work.
+- Delete requires confirmation.

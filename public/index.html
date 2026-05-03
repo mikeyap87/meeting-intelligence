@@ -193,7 +193,7 @@
         </section>
 
         <section class="view-page" data-view="settings">
-          <section class="settings-grid">
+  <section class="settings-grid">
             <section class="status-card" data-tour-target="setup">
               <span class="eyeless-label">Setup</span>
               <strong id="settingsStatus">Checking local setup...</strong>
@@ -215,6 +215,13 @@
               </summary>
               <div class="checklist-grid" id="setupChecklist"></div>
             </details>
+            <section class="status-card real-test-card">
+              <span class="eyeless-label">Real meeting test</span>
+              <strong id="fieldTestStatus">Needs 60-second field test</strong>
+              <p id="fieldTestDetail">Use Desktop helper for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.</p>
+              <div class="mini-checklist" id="fieldTestChecklist"></div>
+              <button class="ghost compact-action" id="startFieldTestButton">Set up 60-second test</button>
+            </section>
           </section>
         </section>
 

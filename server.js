@@ -18,6 +18,7 @@ const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
 const SAFE_TRANSCRIPTION_CHUNK_BYTES = 22 * 1024 * 1024;
 let desktopJob = null;
 let desktopChild = null;
+const activeTranscriptionJobs = new Set();
 
 loadLocalEnv();
 
@@ -154,6 +155,7 @@ function normalizeRecording(recording) {
     transcriptionMode: recording.transcriptionMode || "",
     transcriptionChunkCount: Number(recording.transcriptionChunkCount || 0),
     transcribedAt: recording.transcribedAt || "",
+    transcriptionJob: coerceTranscriptionJob(recording.transcriptionJob, recording.transcriptionStatus === "ready" ? "ready" : "idle"),
     structuredNotes: coerceStructuredNotes(recording.structuredNotes),
     failureReason: recording.failureReason || "",
     chats: Array.isArray(recording.chats) ? recording.chats : []
@@ -189,6 +191,32 @@ function defaultStructuredNotes() {
     actionItems: [],
     followUps: [],
     questions: []
+  };
+}
+
+function defaultTranscriptionJob(status = "idle") {
+  return {
+    status,
+    currentChunk: 0,
+    totalChunks: 0,
+    message: "",
+    failureReason: "",
+    startedAt: "",
+    finishedAt: ""
+  };
+}
+
+function coerceTranscriptionJob(value, fallbackStatus = "idle") {
+  const base = defaultTranscriptionJob(fallbackStatus);
+  if (!value || typeof value !== "object") return base;
+  return {
+    status: String(value.status || fallbackStatus),
+    currentChunk: Number(value.currentChunk || 0),
+    totalChunks: Number(value.totalChunks || 0),
+    message: String(value.message || ""),
+    failureReason: String(value.failureReason || ""),
+    startedAt: String(value.startedAt || ""),
+    finishedAt: String(value.finishedAt || "")
   };
 }
 
@@ -468,6 +496,26 @@ function getRecording(id) {
   return { db, recording: db.recordings.find((item) => item.id === id) };
 }
 
+function updateRecordingState(id, update) {
+  const db = readDb();
+  const recording = db.recordings.find((item) => item.id === id);
+  if (!recording) return null;
+  update(recording, db);
+  writeDb(db);
+  return normalizeRecording(recording);
+}
+
+function updateTranscriptionJob(id, patch = {}, recordingPatch = {}) {
+  return updateRecordingState(id, (recording) => {
+    recording.transcriptionJob = {
+      ...defaultTranscriptionJob(),
+      ...coerceTranscriptionJob(recording.transcriptionJob, recording.transcriptionStatus === "ready" ? "ready" : "idle"),
+      ...patch
+    };
+    Object.assign(recording, recordingPatch);
+  });
+}
+
 function settingsStatus() {
   return {
     openai: {
@@ -577,7 +625,7 @@ function runDesktopHelperRaw(args) {
   });
 }
 
-async function createTranscriptionChunks(recording, filePath) {
+async function createTranscriptionChunks(recording, filePath, onProgress = () => {}) {
   if (process.platform !== "darwin") {
     const error = new Error("Long-recording chunking currently requires macOS AVFoundation.");
     error.statusCode = 501;
@@ -589,6 +637,12 @@ async function createTranscriptionChunks(recording, filePath) {
     throw error;
   }
   const chunkDir = join(TRANSCRIPTION_CHUNKS_DIR, recording.id);
+  onProgress({
+    status: "chunking",
+    message: "Splitting the recording into local audio chunks...",
+    currentChunk: 0,
+    totalChunks: 0
+  });
   const stdout = await runDesktopHelperRaw([
     "chunk",
     "--input",
@@ -720,7 +774,7 @@ function stopDesktopRecordingJob() {
   return desktopJob;
 }
 
-async function transcribeRecording(recording) {
+async function transcribeRecording(recording, onProgress = () => {}) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     const error = new Error("OPENAI_API_KEY is not configured. Add it to local .env before running automatic transcription.");
@@ -737,6 +791,12 @@ async function transcribeRecording(recording) {
 
   const size = statSync(filePath).size;
   if (size <= MAX_TRANSCRIPTION_BYTES) {
+    onProgress({
+      status: "transcribing",
+      message: "Sending the recording to OpenAI for transcription...",
+      currentChunk: 1,
+      totalChunks: 1
+    });
     const transcript = await transcribeFileWithOpenAi({
       apiKey,
       filePath,
@@ -746,7 +806,7 @@ async function transcribeRecording(recording) {
     return { transcript, chunkCount: 1, mode: "direct" };
   }
 
-  const chunks = await createTranscriptionChunks(recording, filePath);
+  const chunks = await createTranscriptionChunks(recording, filePath, onProgress);
   const parts = [];
   for (const [index, chunk] of chunks.entries()) {
     const chunkPath = String(chunk.path || "");
@@ -755,6 +815,12 @@ async function transcribeRecording(recording) {
       error.statusCode = 502;
       throw error;
     }
+    onProgress({
+      status: "transcribing",
+      message: `Transcribing chunk ${index + 1} of ${chunks.length}...`,
+      currentChunk: index + 1,
+      totalChunks: chunks.length
+    });
     const text = await transcribeFileWithOpenAi({
       apiKey,
       filePath: chunkPath,
@@ -832,6 +898,95 @@ function offsetTranscript(text, offsetSeconds) {
   return lines.join("\n");
 }
 
+async function runTranscriptionJob(recordingId) {
+  if (activeTranscriptionJobs.has(recordingId)) return;
+  activeTranscriptionJobs.add(recordingId);
+  const startedAt = new Date().toISOString();
+  updateTranscriptionJob(
+    recordingId,
+    {
+      status: "preparing",
+      currentChunk: 0,
+      totalChunks: 0,
+      message: "Preparing the selected recording...",
+      failureReason: "",
+      startedAt,
+      finishedAt: ""
+    },
+    {
+      status: "transcribing",
+      transcriptionStatus: "transcribing",
+      failureReason: ""
+    }
+  );
+
+  try {
+    const fresh = getRecording(recordingId).recording;
+    if (!fresh) throw new Error("Recording not found.");
+    const transcriptionResult = await transcribeRecording(fresh, (patch) => {
+      updateTranscriptionJob(recordingId, patch);
+    });
+    updateTranscriptionJob(
+      recordingId,
+      {
+        status: "generating_notes",
+        message: "Generating meeting notes from the transcript...",
+        currentChunk: transcriptionResult.chunkCount,
+        totalChunks: transcriptionResult.chunkCount
+      }
+    );
+
+    const withTranscript = updateRecordingState(recordingId, (recording) => {
+      recording.transcriptText = transcriptionResult.transcript;
+      recording.transcriptSegments = toTranscriptSegments(transcriptionResult.transcript);
+      recording.status = "ready";
+      recording.transcriptionStatus = "ready";
+      recording.transcriptionMode = transcriptionResult.mode;
+      recording.transcriptionChunkCount = transcriptionResult.chunkCount;
+      recording.transcribedAt = new Date().toISOString();
+      recording.notes = answerFromTranscript(recording, "summary");
+      recording.failureReason = "";
+    });
+
+    try {
+      const notes = await generateStructuredNotes(withTranscript);
+      updateRecordingState(recordingId, (recording) => {
+        recording.structuredNotes = notes;
+        recording.notes = formatStructuredNotes(notes) || recording.notes;
+        recording.failureReason = "";
+      });
+    } catch (notesError) {
+      updateRecordingState(recordingId, (recording) => {
+        recording.failureReason = `Transcribed successfully, but notes generation failed: ${notesError.message}`;
+      });
+    }
+
+    updateTranscriptionJob(recordingId, {
+      status: "ready",
+      message: "Transcription and notes are ready.",
+      finishedAt: new Date().toISOString(),
+      failureReason: ""
+    });
+  } catch (error) {
+    updateTranscriptionJob(
+      recordingId,
+      {
+        status: "failed",
+        message: "Transcription failed.",
+        failureReason: error.message,
+        finishedAt: new Date().toISOString()
+      },
+      {
+        status: "recorded",
+        transcriptionStatus: "failed",
+        failureReason: error.message
+      }
+    );
+  } finally {
+    activeTranscriptionJobs.delete(recordingId);
+  }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || `${HOST}:${PORT}`}`);
   const pathname = url.pathname;
@@ -847,6 +1002,18 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname === "/api/desktop/record/status") {
       return sendJson(res, 200, { job: desktopJobResponse() });
+    }
+
+    if (req.method === "GET" && pathname === "/api/desktop/permissions") {
+      try {
+        return sendJson(res, 200, await runDesktopHelperJson(["status"]));
+      } catch (error) {
+        return sendJson(res, error.statusCode || 500, {
+          screenRecordingGranted: false,
+          microphoneStatus: "unknown",
+          error: error.message
+        });
+      }
     }
 
     if (req.method === "POST" && pathname === "/api/desktop/record/stop") {
@@ -974,36 +1141,51 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && transcribeMatch) {
       const { db, recording } = getRecording(transcribeMatch[1]);
       if (!recording) return sendJson(res, 404, { error: "Recording not found" });
-      recording.status = "transcribing";
-      recording.transcriptionStatus = "transcribing";
-      writeDb(db);
-      try {
-        const transcriptionResult = await transcribeRecording(recording);
-        const transcript = transcriptionResult.transcript;
-        recording.transcriptText = transcript;
-        recording.transcriptSegments = toTranscriptSegments(transcript);
-        recording.status = "ready";
-        recording.transcriptionStatus = "ready";
-        recording.transcriptionMode = transcriptionResult.mode;
-        recording.transcriptionChunkCount = transcriptionResult.chunkCount;
-        recording.transcribedAt = new Date().toISOString();
-        recording.notes = answerFromTranscript(recording, "summary");
-        recording.failureReason = "";
-        try {
-          recording.structuredNotes = await generateStructuredNotes(recording);
-          recording.notes = formatStructuredNotes(recording.structuredNotes) || recording.notes;
-        } catch (notesError) {
-          recording.failureReason = `Transcribed successfully, but notes generation failed: ${notesError.message}`;
-        }
-        writeDb(db);
-        return sendJson(res, 200, { recording });
-      } catch (error) {
-        recording.status = "recorded";
-        recording.transcriptionStatus = "failed";
-        recording.failureReason = error.message;
-        writeDb(db);
-        return sendJson(res, error.statusCode || 500, { error: error.message, recording });
+      const job = coerceTranscriptionJob(recording.transcriptionJob, recording.transcriptionStatus === "ready" ? "ready" : "idle");
+      if (["preparing", "chunking", "transcribing", "generating_notes"].includes(job.status) && activeTranscriptionJobs.has(recording.id)) {
+        return sendJson(res, 202, { recording, job });
       }
+      const updated = updateTranscriptionJob(recording.id, {
+        status: "preparing",
+        currentChunk: 0,
+        totalChunks: 0,
+        message: "Preparing the selected recording...",
+        failureReason: "",
+        startedAt: new Date().toISOString(),
+        finishedAt: ""
+      }, {
+        status: "transcribing",
+        transcriptionStatus: "transcribing",
+        failureReason: ""
+      });
+      setTimeout(() => {
+        void runTranscriptionJob(recording.id);
+      }, 0);
+      return sendJson(res, 202, { recording: updated, job: updated.transcriptionJob });
+    }
+
+    const transcribeStatusMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/transcribe\/status$/);
+    if (req.method === "GET" && transcribeStatusMatch) {
+      const { recording } = getRecording(transcribeStatusMatch[1]);
+      if (!recording) return sendJson(res, 404, { error: "Recording not found" });
+      let normalized = normalizeRecording(recording);
+      if (["preparing", "chunking", "transcribing", "generating_notes"].includes(normalized.transcriptionJob.status) && !activeTranscriptionJobs.has(normalized.id)) {
+        normalized = updateTranscriptionJob(
+          normalized.id,
+          {
+            status: "failed",
+            message: "Transcription was interrupted before it finished.",
+            failureReason: "The local server restarted or the job was interrupted. Click Retry transcription to run it again.",
+            finishedAt: new Date().toISOString()
+          },
+          {
+            status: "recorded",
+            transcriptionStatus: "failed",
+            failureReason: "The local server restarted or the job was interrupted. Click Retry transcription to run it again."
+          }
+        );
+      }
+      return sendJson(res, 200, { recording: normalized, job: normalized.transcriptionJob });
     }
 
     const chatMatch = pathname.match(/^\/api\/recordings\/([^/]+)\/chat$/);

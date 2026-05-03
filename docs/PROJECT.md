@@ -24,11 +24,13 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Transcript paste/import with timestamp parsing.
 - Optional server-side OpenAI transcription when a local `OPENAI_API_KEY` exists.
 - Long-recording transcription path that chunks Mac-readable recordings into local `.m4a` audio slices before provider upload.
+- Live transcription job progress with retry for preparing, chunking, transcribing, notes generation, ready, and failed states.
 - Optional auto-transcribe-after-recording preference with explicit in-app warning before enabling.
 - OpenAI-powered structured notes and meeting chat when a local `OPENAI_API_KEY` exists.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for selecting the whole display or a specific app window.
 - Dashboard controls to start and stop native helper recordings.
+- Real meeting test card for helper, Screen Recording, Microphone, and OpenAI readiness.
 - Local double-click launcher for opening the app without remembering terminal commands.
 - Premium Mac-app visual refresh for the command-center dashboard.
 - Restartable guided onboarding tour and user-facing Help panel.
@@ -119,21 +121,29 @@ Split a longer recording into local transcription chunks:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks and long-recording chunking, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, long-recording chunking, live progress/retry, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
 
-Still blocked: Developer ID signing/notarization, portable installer packaging, live progress polling during long transcriptions, and a real meeting field test.
+Still blocked: Developer ID signing/notarization, portable installer packaging, and a final real meeting field test.
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded. Long recordings now use a Mac helper chunking pass before provider upload, with generated chunks kept in ignored local storage.
 
 Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, has a dashboard-visible session state, and can be stopped early from the dashboard while still registering the saved MP4.
 
-Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and the dashboard reports 6/6 ready for local launch after target discovery completes.
+Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and includes clearer startup failure actions for opening the project folder, logs, and browser fallback.
 
 Design direction is now a premium local Mac utility: compact sticky sidebar with the approved Private Recorder logo, app-style sections for Recorder, Library, Notes, and Settings, recorder-first layout, Library-owned recording management actions, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and mobile layouts that keep key Notes actions inside the viewport.
 
 ## Next Priorities
 
-1. Add live progress polling for chunked transcription so the dashboard can show chunk 1/N, 2/N, and retries during long jobs.
-2. Add retry controls for failed chunked transcription without adding more dashboard clutter.
-3. Run a real Zoom/Meet field test when an actual call is available.
-4. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.
+1. Run a real Zoom/Meet field test when an actual call is available.
+2. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.
+
+## Final V1 Checklist
+
+- App opens from `dist/Meeting Intelligence.app`.
+- Desktop helper lists windows/displays.
+- 60-second desktop recording saves.
+- Long MP4 chunk smoke test passes.
+- OpenAI transcription works.
+- Notes and chat work.
+- Delete requires confirmation.
