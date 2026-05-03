@@ -12,3 +12,6 @@
 - Verified selected-window local capture through the dashboard API.
 - Added session status/progress, auto-transcribe preference warning, library search/filter controls, rename/archive/delete confirmation, and Markdown notes export.
 - Verified a short dashboard-started helper recording and library search in the in-app browser.
+- Added a dashboard Stop helper control and safer early-stop finalization for native helper recordings.
+- Added a double-click local launcher plus a stop script for launcher-started dashboard sessions.
+- Verified helper early-stop: a planned 20-second desktop capture stopped after a few seconds, finalized, and registered locally without OpenAI transcription.

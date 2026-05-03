@@ -15,6 +15,20 @@ This is our own implementation inspired by the public meeting-recorder idea, wit
 npm run dev
 ```
 
+Or double-click:
+
+```text
+Meeting Intelligence.command
+```
+
+That launcher starts the local dashboard if it is not already running and opens `http://127.0.0.1:5217`.
+
+To stop a server that was started by the launcher:
+
+```bash
+./script/stop_app.sh
+```
+
 ## Check
 
 ```bash
@@ -62,18 +76,20 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for display versus individual window recording.
+- Dashboard Start helper and Stop helper controls for native recordings.
+- Double-click local launcher for the dashboard.
 
 ## What Is Not Live Yet
 
-- Packaged Mac app installer.
+- Polished Mac app bundle/installer.
 - Cloud storage.
 - Public share links.
 - Team auth.
 
 Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`.
 
-The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. Real meeting quality still depends on the selected app/window and clear speech.
+The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. It can now be stopped early from the dashboard and still finalize/register the recording. Real meeting quality still depends on the selected app/window and clear speech.
 
-The dashboard-driven recording flow now has a visible session state and has passed a short local-only helper recording smoke test.
+The dashboard-driven recording flow now has a visible session state and has passed short local-only helper recording and early-stop smoke tests.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.

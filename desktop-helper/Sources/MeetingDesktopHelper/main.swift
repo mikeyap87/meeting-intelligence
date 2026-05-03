@@ -12,6 +12,7 @@ struct HelperOptions {
     var targetType = "display"
     var targetID: UInt32?
     var captureTarget = "Main display"
+    var stopFilePath = ""
 }
 
 @main
@@ -67,6 +68,9 @@ func parseOptions(_ arguments: [String]) throws -> HelperOptions {
         case "--target-id":
             options.targetID = UInt32(value)
             index += 2
+        case "--stop-file":
+            options.stopFilePath = value
+            index += 2
         case "--help", "-h":
             printUsage()
             Foundation.exit(0)
@@ -82,7 +86,7 @@ func printUsage() {
     Usage:
       MeetingDesktopHelper status
       MeetingDesktopHelper targets
-      MeetingDesktopHelper record --duration 30 --title "Zoom test" --target-type display --target-id 1 --server http://127.0.0.1:5217
+      MeetingDesktopHelper record --duration 30 --title "Zoom test" --target-type display --target-id 1 --server http://127.0.0.1:5217 --stop-file /tmp/meeting-stop
     """)
 }
 
@@ -226,13 +230,95 @@ func record(options: HelperOptions) async throws {
         try stream.addStreamOutput(output, type: .microphone, sampleHandlerQueue: DispatchQueue(label: "meeting.desktop.microphone"))
     }
 
+    let stopController = StopController()
+    defer { stopController.cancel() }
+
     print("Recording \(Int(options.duration)) seconds from \(options.captureTarget) to \(outputURL.path)")
     try await stream.startCapture()
-    try await Task.sleep(nanoseconds: UInt64(max(1, options.duration) * 1_000_000_000))
+    let actualDuration = await waitForDurationOrStop(
+        duration: options.duration,
+        stopController: stopController,
+        stopFilePath: options.stopFilePath
+    )
+    options.duration = actualDuration
     try await stream.stopCapture()
     try await output.finish()
     try await registerRecording(filename: filename, outputURL: outputURL, options: options)
     print("Registered desktop recording: \(filename)")
+}
+
+final class StopController: @unchecked Sendable {
+    private let lock = NSLock()
+    private var didStop = false
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var sources: [DispatchSourceSignal] = []
+
+    init() {
+        signal(SIGINT, SIG_IGN)
+        signal(SIGTERM, SIG_IGN)
+        sources = [SIGINT, SIGTERM].map { signalValue in
+            let source = DispatchSource.makeSignalSource(signal: signalValue, queue: DispatchQueue(label: "meeting.desktop.stop.\(signalValue)"))
+            source.setEventHandler { [weak self] in
+                self?.stop()
+            }
+            source.resume()
+            return source
+        }
+    }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            if didStop {
+                lock.unlock()
+                continuation.resume()
+                return
+            }
+            self.continuation = continuation
+            lock.unlock()
+        }
+    }
+
+    func stop() {
+        lock.lock()
+        if didStop {
+            lock.unlock()
+            return
+        }
+        didStop = true
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume()
+    }
+
+    func cancel() {
+        sources.forEach { $0.cancel() }
+        sources.removeAll()
+    }
+}
+
+func waitForDurationOrStop(duration: TimeInterval, stopController: StopController, stopFilePath: String) async -> TimeInterval {
+    let started = Date()
+    await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+            try? await Task.sleep(nanoseconds: UInt64(max(1, duration) * 1_000_000_000))
+        }
+        group.addTask {
+            await stopController.wait()
+        }
+        if !stopFilePath.isEmpty {
+            group.addTask {
+                while Date().timeIntervalSince(started) < duration {
+                    if FileManager.default.fileExists(atPath: stopFilePath) { return }
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
+        }
+        _ = await group.next()
+        group.cancelAll()
+    }
+    return max(1, Date().timeIntervalSince(started))
 }
 
 struct CaptureTarget {

@@ -3,6 +3,7 @@ node_modules
 .env
 .env.local
 *.log
+.local-server.pid
 dist
 desktop-helper/.build
 .swiftpm-build

@@ -24,7 +24,7 @@ case "$MODE" in
     ;;
   record)
     shift
-    "$APP_BINARY" record "$@"
+    exec "$APP_BINARY" record "$@"
     ;;
   --debug|debug)
     shift || true

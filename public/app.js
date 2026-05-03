@@ -41,6 +41,7 @@ const el = {
   desktopDurationInput: document.querySelector("#desktopDurationInput"),
   refreshTargetsButton: document.querySelector("#refreshTargetsButton"),
   startDesktopButton: document.querySelector("#startDesktopButton"),
+  stopDesktopButton: document.querySelector("#stopDesktopButton"),
   storageStatus: document.querySelector("#storageStatus"),
   autoTranscribeToggle: document.querySelector("#autoTranscribeToggle"),
   sessionCard: document.querySelector("#sessionCard"),
@@ -664,6 +665,7 @@ async function startDesktopRecording() {
   const duration = Math.min(300, Math.max(5, Number(el.desktopDurationInput.value || 30)));
   state.desktopJobStartedAt = new Date().toISOString();
   el.startDesktopButton.disabled = true;
+  el.stopDesktopButton.disabled = false;
   el.refreshTargetsButton.disabled = true;
   setRecorderState("Desktop recording");
   updateSessionCard({
@@ -689,7 +691,21 @@ async function startDesktopRecording() {
   if (!response.ok) {
     el.helperStatus.textContent = data.error || "Desktop helper could not start.";
     el.startDesktopButton.disabled = false;
+    el.stopDesktopButton.disabled = true;
     el.refreshTargetsButton.disabled = false;
+    return;
+  }
+  await pollDesktopJob();
+}
+
+async function stopDesktopRecording() {
+  el.stopDesktopButton.disabled = true;
+  el.helperStatus.textContent = "Stopping helper and finalizing recording...";
+  const response = await fetch("/api/desktop/record/stop", { method: "POST" });
+  const data = await response.json();
+  if (!response.ok) {
+    el.helperStatus.textContent = data.error || "Could not stop helper.";
+    if (data.job?.status === "running") el.stopDesktopButton.disabled = false;
     return;
   }
   await pollDesktopJob();
@@ -712,6 +728,7 @@ async function pollDesktopJob() {
     el.helperStatus.textContent = `${job.status}${latestLog ? ` / ${latestLog.slice(0, 90)}` : ""}`;
     if (job.status === "completed") {
       el.startDesktopButton.disabled = false;
+      el.stopDesktopButton.disabled = true;
       el.refreshTargetsButton.disabled = false;
       el.helperStatus.textContent = "Helper recording saved locally.";
       setRecorderState("Saved");
@@ -731,12 +748,14 @@ async function pollDesktopJob() {
     }
     if (job.status === "failed") {
       el.startDesktopButton.disabled = false;
+      el.stopDesktopButton.disabled = true;
       el.refreshTargetsButton.disabled = false;
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   el.startDesktopButton.disabled = false;
+  el.stopDesktopButton.disabled = true;
   el.refreshTargetsButton.disabled = false;
 }
 
@@ -877,8 +896,13 @@ el.uploadButton.addEventListener("click", () => uploadSelectedFile().catch((erro
 }));
 el.startDesktopButton.addEventListener("click", () => startDesktopRecording().catch((error) => {
   el.startDesktopButton.disabled = false;
+  el.stopDesktopButton.disabled = true;
   el.refreshTargetsButton.disabled = false;
   el.helperStatus.textContent = error.message || "Desktop helper failed.";
+}));
+el.stopDesktopButton.addEventListener("click", () => stopDesktopRecording().catch((error) => {
+  el.stopDesktopButton.disabled = false;
+  el.helperStatus.textContent = error.message || "Could not stop helper.";
 }));
 el.refreshTargetsButton.addEventListener("click", () => loadDesktopTargets());
 el.autoTranscribeToggle.addEventListener("change", () => {

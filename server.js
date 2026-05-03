@@ -9,10 +9,12 @@ const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
 const DATA_DIR = join(ROOT, "data");
 const RECORDINGS_DIR = join(ROOT, "artifacts", "recordings");
+const CONTROL_DIR = join(ROOT, "artifacts", "control");
 const DB_PATH = join(DATA_DIR, "recordings.json");
 const DESKTOP_HELPER_DIR = join(ROOT, "desktop-helper");
 const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
 let desktopJob = null;
+let desktopChild = null;
 
 loadLocalEnv();
 
@@ -21,6 +23,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 
 mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync(RECORDINGS_DIR, { recursive: true });
+mkdirSync(CONTROL_DIR, { recursive: true });
 
 function loadLocalEnv() {
   const envPath = join(ROOT, ".env");
@@ -544,6 +547,9 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     exitCode: null,
     logs: []
   };
+  const stopFile = join(CONTROL_DIR, `${desktopJob.id}.stop`);
+  desktopJob.stopFile = stopFile;
+  if (existsSync(stopFile)) unlinkSync(stopFile);
 
   const args = [
     "record",
@@ -554,7 +560,9 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     "--source-app",
     sourceApp || "",
     "--target-type",
-    targetType || "display"
+    targetType || "display",
+    "--stop-file",
+    stopFile
   ];
   if (targetId) {
     args.push("--target-id", String(targetId));
@@ -564,6 +572,7 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     cwd: ROOT,
     env: process.env
   });
+  desktopChild = child;
   const appendLog = (chunk) => {
     const text = String(chunk || "").trim();
     if (!text || !desktopJob) return;
@@ -578,6 +587,8 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     desktopJob.status = code === 0 ? "completed" : "failed";
     desktopJob.exitCode = code;
     desktopJob.finishedAt = new Date().toISOString();
+    if (desktopJob.stopFile && existsSync(desktopJob.stopFile)) unlinkSync(desktopJob.stopFile);
+    desktopChild = null;
   });
   child.on("error", (error) => {
     if (!desktopJob) return;
@@ -585,8 +596,31 @@ function startDesktopRecordingJob({ title, duration, sourceApp, targetType, targ
     desktopJob.exitCode = -1;
     desktopJob.finishedAt = new Date().toISOString();
     appendLog(error.message);
+    if (desktopJob.stopFile && existsSync(desktopJob.stopFile)) unlinkSync(desktopJob.stopFile);
+    desktopChild = null;
   });
 
+  return desktopJob;
+}
+
+function desktopJobResponse() {
+  if (!desktopJob) return null;
+  const { stopFile, ...job } = desktopJob;
+  return job;
+}
+
+function stopDesktopRecordingJob() {
+  if (!desktopChild || !["running", "stopping"].includes(desktopJob?.status)) {
+    const error = new Error("No desktop helper recording is running.");
+    error.statusCode = 409;
+    throw error;
+  }
+  if (desktopJob.status !== "stopping") {
+    desktopJob.status = "stopping";
+    desktopJob.logs.push("Stop requested from dashboard. Finalizing local recording...");
+    if (desktopJob.stopFile) writeFileSync(desktopJob.stopFile, new Date().toISOString());
+    desktopChild.kill("SIGTERM");
+  }
   return desktopJob;
 }
 
@@ -664,7 +698,16 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/api/desktop/record/status") {
-      return sendJson(res, 200, { job: desktopJob });
+      return sendJson(res, 200, { job: desktopJobResponse() });
+    }
+
+    if (req.method === "POST" && pathname === "/api/desktop/record/stop") {
+      try {
+        stopDesktopRecordingJob();
+        return sendJson(res, 202, { job: desktopJobResponse() });
+      } catch (error) {
+        return sendJson(res, error.statusCode || 500, { error: error.message, job: desktopJobResponse() });
+      }
     }
 
     if (req.method === "GET" && pathname === "/api/desktop/targets") {
@@ -684,9 +727,10 @@ const server = createServer(async (req, res) => {
       const targetId = body.targetId ? String(body.targetId).slice(0, 40) : "";
       const captureTarget = String(body.captureTarget || "").slice(0, 160);
       try {
-        return sendJson(res, 202, { job: startDesktopRecordingJob({ title, duration, sourceApp, targetType, targetId, captureTarget }) });
+        startDesktopRecordingJob({ title, duration, sourceApp, targetType, targetId, captureTarget });
+        return sendJson(res, 202, { job: desktopJobResponse() });
       } catch (error) {
-        return sendJson(res, error.statusCode || 500, { error: error.message, job: desktopJob });
+        return sendJson(res, error.statusCode || 500, { error: error.message, job: desktopJobResponse() });
       }
     }
 

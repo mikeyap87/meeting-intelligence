@@ -27,6 +27,8 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - OpenAI-powered structured notes and meeting chat when a local `OPENAI_API_KEY` exists.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for selecting the whole display or a specific app window.
+- Dashboard controls to start and stop native helper recordings.
+- Local double-click launcher for opening the app without remembering terminal commands.
 
 ## Stack And Architecture
 
@@ -42,6 +44,14 @@ No external services are required in V1. Automatic transcription is present but 
 
 ```bash
 npm run dev
+```
+
+Or double-click `Meeting Intelligence.command` from the project folder. The launcher starts the dashboard if needed and opens the local app.
+
+To stop a launcher-started server:
+
+```bash
+./script/stop_app.sh
 ```
 
 Open:
@@ -87,16 +97,17 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, meeting library, search/cleanup controls, and opt-in transcription path are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, and opt-in transcription path are implemented.
 
-Still blocked: packaging into a normal Mac app and a real meeting field test.
+Still blocked: polished Mac app bundle/installer and a real meeting field test.
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded.
 
-Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, and has a dashboard-visible session state.
+Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, has a dashboard-visible session state, and can be stopped early from the dashboard while still registering the saved MP4.
 
 ## Next Priorities
 
-1. Package the helper/dashboard into a friendlier Mac app launch flow.
-2. Improve desktop helper stop/finish behavior so long recordings can be ended early and still finalize cleanly.
+1. Add a first-run setup checklist for OpenAI key, Screen Recording permission, Microphone permission, and a sample helper test.
+2. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
 3. Run a real Zoom/Meet field test when an actual call is available.
+4. Package the dashboard/helper into a polished Mac app bundle after the local workflow feels dependable.
