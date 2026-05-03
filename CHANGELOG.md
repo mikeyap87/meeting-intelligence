@@ -21,3 +21,4 @@
 - Refreshed the dashboard into a more premium Mac utility interface with a stronger header, cleaner readiness cards, and tighter responsive layout.
 - Added a restartable first-run guided tour plus a Help panel for recording, permissions, transcription, and notes workflows.
 - Generated, selected, and installed the Private Recorder app icon as macOS `.icns` resources for the local app bundle.
+- Simplified the dashboard after review: recorder-first header, compact status strip, collapsed readiness checklist, desktop helper controls inside the recorder, and working sidebar jumps.

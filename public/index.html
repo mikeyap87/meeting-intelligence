@@ -17,10 +17,10 @@
           </div>
         </div>
         <nav class="nav">
-          <button class="nav-item active">Recorder</button>
-          <button class="nav-item">Library</button>
-          <button class="nav-item">Notes</button>
-          <button class="nav-item">Settings</button>
+          <button class="nav-item active" data-jump="capture">Recorder</button>
+          <button class="nav-item" data-jump="library">Library</button>
+          <button class="nav-item" data-jump="intelligence">Notes</button>
+          <button class="nav-item" data-jump="setup">Settings</button>
           <button class="nav-item" id="restartTourButton">Guided tour</button>
         </nav>
         <div class="privacy-card">
@@ -33,9 +33,9 @@
       <main class="workspace">
         <header class="topbar">
           <div>
-            <span class="product-pill">Personal Mac meeting memory</span>
-            <h1>Capture the call. Keep the context.</h1>
-            <p>Record meetings locally, transcribe when you choose, and turn the conversation into decisions, follow-ups, and searchable notes.</p>
+            <span class="product-pill">Private local recorder</span>
+            <h1>Record. Transcribe. Remember.</h1>
+            <p>A quiet Mac workspace for capturing meetings locally and turning transcripts into useful notes when you choose.</p>
           </div>
           <div class="topbar-actions">
             <button class="ghost" id="refreshButton">Refresh</button>
@@ -44,25 +44,12 @@
           </div>
         </header>
 
-        <section class="system-strip" aria-label="System status" data-tour-target="setup">
-          <div>
+        <section class="status-dock" aria-label="Local status" data-tour-target="setup">
+          <div class="status-card">
             <span class="eyeless-label">Setup</span>
             <strong id="settingsStatus">Checking local setup...</strong>
           </div>
-          <div>
-            <span class="eyeless-label">Desktop helper</span>
-            <strong id="helperStatus">Checking helper...</strong>
-            <div class="helper-controls">
-              <select id="desktopTargetSelect" aria-label="Desktop recording target">
-                <option value="">Loading targets...</option>
-              </select>
-              <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Desktop recording duration in seconds" />
-              <button class="ghost compact-action" id="refreshTargetsButton">Refresh targets</button>
-              <button class="ghost compact-action" id="startDesktopButton">Start helper</button>
-              <button class="ghost danger compact-action" id="stopDesktopButton" disabled>Stop helper</button>
-            </div>
-          </div>
-          <div>
+          <div class="status-card">
             <span class="eyeless-label">Storage</span>
             <strong id="storageStatus">Local project folder</strong>
             <label class="toggle-row">
@@ -70,14 +57,15 @@
               <span>Auto-transcribe after recording</span>
             </label>
           </div>
-        </section>
-
-        <section class="setup-checklist" aria-label="Launch readiness" data-tour-target="readiness">
-          <div>
-            <span class="eyeless-label">Launch readiness</span>
-            <strong id="setupScore">Checking...</strong>
-          </div>
-          <div class="checklist-grid" id="setupChecklist"></div>
+          <details class="setup-checklist" data-tour-target="readiness">
+            <summary>
+              <div>
+                <span class="eyeless-label">Readiness</span>
+                <strong id="setupScore">Checking...</strong>
+              </div>
+            </summary>
+            <div class="checklist-grid" id="setupChecklist"></div>
+          </details>
         </section>
 
         <section class="recorder-grid">
@@ -93,6 +81,22 @@
             <div class="title-row">
               <input id="titleInput" type="text" value="Founder call" aria-label="Meeting title" />
               <span id="timer">00:00</span>
+            </div>
+
+            <div class="desktop-control-card">
+              <div>
+                <span class="eyeless-label">Desktop helper</span>
+                <strong id="helperStatus">Checking helper...</strong>
+              </div>
+              <div class="helper-controls">
+                <select id="desktopTargetSelect" aria-label="Desktop recording target">
+                  <option value="">Loading targets...</option>
+                </select>
+                <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Desktop recording duration in seconds" />
+                <button class="ghost compact-action" id="refreshTargetsButton">Refresh targets</button>
+                <button class="ghost compact-action" id="startDesktopButton">Start helper</button>
+                <button class="ghost danger compact-action" id="stopDesktopButton" disabled>Stop helper</button>
+              </div>
             </div>
 
             <div class="session-card" id="sessionCard">

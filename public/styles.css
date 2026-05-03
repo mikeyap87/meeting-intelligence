@@ -142,7 +142,7 @@ button {
   min-width: 0;
   padding: 22px;
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .topbar {
@@ -151,11 +151,7 @@ button {
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  padding: 18px;
-  background: linear-gradient(180deg, rgba(23, 28, 32, 0.76), rgba(10, 13, 15, 0.72));
-  box-shadow: var(--shadow);
+  padding: 10px 4px 6px;
 }
 
 .topbar > div {
@@ -163,16 +159,16 @@ button {
 }
 
 .topbar h1 {
-  font-size: clamp(30px, 3.6vw, 46px);
+  font-size: clamp(28px, 3vw, 40px);
   max-width: 760px;
-  line-height: 1.04;
+  line-height: 1.06;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 .topbar p {
   color: var(--muted);
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   max-width: 760px;
   line-height: 1.55;
 }
@@ -203,24 +199,24 @@ button {
   align-items: center;
 }
 
-.system-strip {
+.status-dock {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(180px, 0.75fr) minmax(220px, 0.95fr) minmax(260px, 1.3fr);
+  gap: 10px;
 }
 
-.system-strip > div,
+.status-card,
 .setup-checklist,
+.desktop-control-card,
 .upload-tray {
   min-width: 0;
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
-  padding: 14px;
+  padding: 12px;
 }
 
-.system-strip strong,
-.setup-checklist > div:first-child strong,
+.status-card strong,
 .upload-tray strong {
   display: block;
   margin-top: 4px;
@@ -229,18 +225,57 @@ button {
 
 .setup-checklist {
   display: grid;
-  gap: 14px;
+  gap: 12px;
+}
+
+.setup-checklist summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.setup-checklist summary > div {
+  min-width: 0;
+}
+
+.setup-checklist summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-checklist summary::after {
+  content: "Show";
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--muted);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.setup-checklist[open] summary::after {
+  content: "Hide";
+}
+
+.setup-checklist summary strong {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 .checklist-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
+  margin-top: 12px;
 }
 
 .checklist-item {
   min-width: 0;
-  min-height: 112px;
+  min-height: 92px;
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(0, 0, 0, 0.14));
@@ -284,7 +319,7 @@ button {
 
 .helper-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px;
+  grid-template-columns: minmax(0, 1fr) 78px repeat(3, auto);
   gap: 8px;
   margin-top: 10px;
 }
@@ -302,6 +337,7 @@ button {
 
 .helper-controls .compact-action {
   margin-top: 0;
+  width: auto;
 }
 
 .toggle-row {
@@ -376,7 +412,7 @@ button {
 }
 
 .recorder-grid {
-  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.65fr);
+  grid-template-columns: minmax(0, 1.48fr) minmax(340px, 0.52fr);
 }
 
 .detail-grid {
@@ -392,7 +428,7 @@ button {
   border: 1px solid var(--line-soft);
   background: linear-gradient(180deg, rgba(20, 25, 29, 0.96), rgba(10, 12, 14, 0.96));
   border-radius: 8px;
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--shadow);
 }
 
@@ -427,7 +463,19 @@ button {
 }
 
 .title-row {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+}
+
+.desktop-control-card {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.desktop-control-card strong {
+  display: block;
+  margin-top: 4px;
 }
 
 .session-card {
@@ -887,9 +935,17 @@ textarea {
 
   .recorder-grid,
   .detail-grid,
-  .system-strip,
+  .status-dock,
   .checklist-grid {
     grid-template-columns: 1fr;
+  }
+
+  .helper-controls {
+    grid-template-columns: minmax(0, 1fr) 78px;
+  }
+
+  .helper-controls .compact-action {
+    width: 100%;
   }
 }
 
@@ -924,7 +980,7 @@ textarea {
   .controls,
   .chat-form,
   .title-row,
-  .system-strip,
+  .status-dock,
   .setup-checklist,
   .checklist-grid,
   .recorder-grid,
@@ -942,7 +998,8 @@ textarea {
   .intelligence-panel,
   .library-panel,
   .chat-panel,
-  .system-strip > div,
+  .status-card,
+  .desktop-control-card,
   .setup-checklist {
     overflow: hidden;
   }
@@ -980,9 +1037,14 @@ textarea {
   .topbar-actions,
   .inline-actions,
   .title-row,
+  .setup-checklist summary,
   .tour-actions {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .setup-checklist summary::after {
+    align-self: flex-start;
   }
 
   .help-grid {

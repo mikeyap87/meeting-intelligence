@@ -1027,6 +1027,17 @@ document.querySelectorAll(".mode-button").forEach((button) => {
   });
 });
 
+document.querySelectorAll("[data-jump]").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll("[data-jump]").forEach((item) => item.classList.remove("active"));
+    button.classList.add("active");
+    document.querySelector(`[data-tour-target='${button.dataset.jump}']`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  });
+});
+
 el.titleInput.addEventListener("input", () => {
   el.recordingTitle.textContent = el.titleInput.value.trim() || "Untitled meeting";
 });
