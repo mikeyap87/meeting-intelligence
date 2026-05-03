@@ -18,3 +18,5 @@
 - Added a SwiftUI/WebKit Mac app wrapper and packaging script that builds `dist/Meeting Intelligence.app`.
 - Added a launch-readiness checklist to the dashboard and verified it reaches 6/6 ready for local launch on this Mac.
 - Ad-hoc signed the local app bundle for personal launch testing; Developer ID signing/notarization remains future distribution work.
+- Refreshed the dashboard into a more premium Mac utility interface with a stronger header, cleaner readiness cards, and tighter responsive layout.
+- Added a restartable first-run guided tour plus a Help panel for recording, permissions, transcription, and notes workflows.

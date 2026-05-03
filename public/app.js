@@ -11,6 +11,8 @@ const state = {
   recordings: [],
   desktopTargets: [],
   desktopJobStartedAt: "",
+  tourStep: 0,
+  tourActive: false,
   setup: {
     macApp: false,
     storage: false,
@@ -29,6 +31,18 @@ const state = {
 
 const el = {
   refreshButton: document.querySelector("#refreshButton"),
+  helpButton: document.querySelector("#helpButton"),
+  closeHelpButton: document.querySelector("#closeHelpButton"),
+  restartTourButton: document.querySelector("#restartTourButton"),
+  helpRestartTourButton: document.querySelector("#helpRestartTourButton"),
+  helpDrawer: document.querySelector("#helpDrawer"),
+  onboardingOverlay: document.querySelector("#onboardingOverlay"),
+  tourStepLabel: document.querySelector("#tourStepLabel"),
+  tourTitle: document.querySelector("#tourTitle"),
+  tourText: document.querySelector("#tourText"),
+  tourSkipButton: document.querySelector("#tourSkipButton"),
+  tourBackButton: document.querySelector("#tourBackButton"),
+  tourNextButton: document.querySelector("#tourNextButton"),
   newMeetingButton: document.querySelector("#newMeetingButton"),
   titleInput: document.querySelector("#titleInput"),
   recordingTitle: document.querySelector("#recordingTitle"),
@@ -79,6 +93,39 @@ const el = {
   chatForm: document.querySelector("#chatForm"),
   questionInput: document.querySelector("#questionInput")
 };
+
+const tourSteps = [
+  {
+    target: "[data-tour-target='readiness']",
+    title: "Start with readiness",
+    text: "This tells you whether the local app, desktop helper, permissions, OpenAI key, and smoke recording are ready."
+  },
+  {
+    target: "[data-tour-target='setup']",
+    title: "Choose the real capture path",
+    text: "For Zoom or Meet, use the desktop helper controls. Pick a display or meeting window, set a duration, then start."
+  },
+  {
+    target: "[data-tour-target='capture']",
+    title: "Record or test safely",
+    text: "Use the browser recorder as a fallback, or run the local test to prove the save and playback pipeline without a real meeting."
+  },
+  {
+    target: "[data-tour-target='intelligence']",
+    title: "Transcribe when you choose",
+    text: "Recordings stay local until you click Auto-transcribe or enable auto-transcribe. Notes and chat need a transcript first."
+  },
+  {
+    target: "[data-tour-target='library']",
+    title: "Keep meeting memory organized",
+    text: "Search, filter, rename, archive, export, or delete recordings from the library once they are saved."
+  },
+  {
+    target: "[data-tour-target='chat']",
+    title: "Ask the meeting what happened",
+    text: "After transcription, ask for decisions, action items, follow-ups, timestamps, or where a topic came up."
+  }
+];
 
 function formatDuration(ms) {
   const total = Math.floor((ms || 0) / 1000);
@@ -176,6 +223,61 @@ function renderSetupChecklist() {
       </div>
     `)
     .join("");
+}
+
+function clearTourFocus() {
+  document.querySelectorAll(".tour-focus").forEach((item) => item.classList.remove("tour-focus"));
+}
+
+function renderTourStep() {
+  if (!el.onboardingOverlay) return;
+  const step = tourSteps[state.tourStep];
+  clearTourFocus();
+  const target = document.querySelector(step.target);
+  target?.classList.add("tour-focus");
+  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.tourStepLabel.textContent = `Step ${state.tourStep + 1} of ${tourSteps.length}`;
+  el.tourTitle.textContent = step.title;
+  el.tourText.textContent = step.text;
+  el.tourBackButton.disabled = state.tourStep === 0;
+  el.tourNextButton.textContent = state.tourStep === tourSteps.length - 1 ? "Finish" : "Next";
+}
+
+function startTour({ force = false } = {}) {
+  if (!force && localStorage.getItem("meeting-intelligence-tour-complete") === "true") return;
+  state.tourActive = true;
+  state.tourStep = 0;
+  el.onboardingOverlay.hidden = false;
+  renderTourStep();
+}
+
+function endTour({ completed = true } = {}) {
+  state.tourActive = false;
+  el.onboardingOverlay.hidden = true;
+  clearTourFocus();
+  if (completed) localStorage.setItem("meeting-intelligence-tour-complete", "true");
+}
+
+function nextTourStep() {
+  if (state.tourStep >= tourSteps.length - 1) {
+    endTour({ completed: true });
+    return;
+  }
+  state.tourStep += 1;
+  renderTourStep();
+}
+
+function previousTourStep() {
+  state.tourStep = Math.max(0, state.tourStep - 1);
+  renderTourStep();
+}
+
+function showHelp() {
+  el.helpDrawer.hidden = false;
+}
+
+function hideHelp() {
+  el.helpDrawer.hidden = true;
 }
 
 function sourceTypeLabel(recording) {
@@ -944,6 +1046,22 @@ el.pipelineTestButton.addEventListener("click", () => runPipelineTest().catch((e
 }));
 el.stopButton.addEventListener("click", stopRecording);
 el.refreshButton.addEventListener("click", () => loadRecordings());
+el.helpButton.addEventListener("click", showHelp);
+el.closeHelpButton.addEventListener("click", hideHelp);
+el.restartTourButton.addEventListener("click", () => startTour({ force: true }));
+el.helpRestartTourButton.addEventListener("click", () => {
+  hideHelp();
+  startTour({ force: true });
+});
+el.tourSkipButton.addEventListener("click", () => endTour({ completed: true }));
+el.tourBackButton.addEventListener("click", previousTourStep);
+el.tourNextButton.addEventListener("click", nextTourStep);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (!el.helpDrawer.hidden) hideHelp();
+    if (state.tourActive) endTour({ completed: false });
+  }
+});
 el.newMeetingButton.addEventListener("click", () => {
   state.selectedId = null;
   el.titleInput.value = "Founder call";
@@ -1021,3 +1139,4 @@ loadPreferences();
 updateSessionCard();
 loadSettingsStatus();
 loadRecordings();
+window.setTimeout(() => startTour(), 900);

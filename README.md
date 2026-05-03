@@ -96,6 +96,8 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Native Mac app wrapper with embedded dashboard window.
 - Double-click local launcher for the dashboard.
 - Launch-readiness checklist in the dashboard.
+- Premium Mac-app dashboard refresh.
+- Restartable guided tour and Help panel.
 
 ## What Is Not Live Yet
 
@@ -111,5 +113,7 @@ The desktop helper builds locally, reports permission readiness, lists recordabl
 The dashboard-driven recording flow now has a visible session state and has passed short local-only helper recording and early-stop smoke tests.
 
 The local Mac app bundle builds into `dist/Meeting Intelligence.app`, launches successfully, and shows the dashboard with a 6/6 local launch-readiness checklist on this Mac.
+
+The dashboard now includes a guided first-run tour and a Help panel for the main local workflow: readiness, desktop capture, transcription, notes, library, and meeting chat.
 
 Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.

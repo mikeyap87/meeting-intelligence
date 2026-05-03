@@ -21,27 +21,30 @@
           <button class="nav-item">Library</button>
           <button class="nav-item">Notes</button>
           <button class="nav-item">Settings</button>
+          <button class="nav-item" id="restartTourButton">Guided tour</button>
         </nav>
         <div class="privacy-card">
           <span class="status-dot"></span>
           <strong>Private local mode</strong>
-          <p>No recording leaves this Mac in V1. Uploads save into this project folder.</p>
+          <p>Recordings stay on this Mac unless you choose to transcribe with your local OpenAI key.</p>
         </div>
       </aside>
 
       <main class="workspace">
         <header class="topbar">
           <div>
-            <h1>Record, transcribe, and interrogate meetings.</h1>
-            <p>Built as our own Codex-native alternative, using the public repo only as a reference checklist.</p>
+            <span class="product-pill">Personal Mac meeting memory</span>
+            <h1>Capture the call. Keep the context.</h1>
+            <p>Record meetings locally, transcribe when you choose, and turn the conversation into decisions, follow-ups, and searchable notes.</p>
           </div>
           <div class="topbar-actions">
             <button class="ghost" id="refreshButton">Refresh</button>
+            <button class="ghost" id="helpButton">Help</button>
             <button class="primary" id="newMeetingButton">New meeting</button>
           </div>
         </header>
 
-        <section class="system-strip" aria-label="System status">
+        <section class="system-strip" aria-label="System status" data-tour-target="setup">
           <div>
             <span class="eyeless-label">Setup</span>
             <strong id="settingsStatus">Checking local setup...</strong>
@@ -69,7 +72,7 @@
           </div>
         </section>
 
-        <section class="setup-checklist" aria-label="Launch readiness">
+        <section class="setup-checklist" aria-label="Launch readiness" data-tour-target="readiness">
           <div>
             <span class="eyeless-label">Launch readiness</span>
             <strong id="setupScore">Checking...</strong>
@@ -78,7 +81,7 @@
         </section>
 
         <section class="recorder-grid">
-          <section class="capture-panel">
+          <section class="capture-panel" data-tour-target="capture">
             <div class="panel-head">
               <div>
                 <span class="eyeless-label">Capture</span>
@@ -141,7 +144,7 @@
             </div>
           </section>
 
-          <aside class="intelligence-panel">
+          <aside class="intelligence-panel" data-tour-target="intelligence">
             <div class="panel-head">
               <div>
                 <span class="eyeless-label">Intelligence</span>
@@ -160,7 +163,7 @@
         </section>
 
         <section class="detail-grid">
-          <section class="library-panel">
+          <section class="library-panel" data-tour-target="library">
             <div class="panel-head">
               <div>
                 <span class="eyeless-label">Library</span>
@@ -171,7 +174,7 @@
             <div class="table" id="recordingsTable"></div>
           </section>
 
-          <section class="chat-panel">
+          <section class="chat-panel" data-tour-target="chat">
             <div class="panel-head">
               <div>
                 <span class="eyeless-label">Ask</span>
@@ -205,6 +208,50 @@
         </section>
       </main>
     </div>
+
+    <div class="onboarding-overlay" id="onboardingOverlay" hidden>
+      <div class="tour-card" role="dialog" aria-live="polite" aria-labelledby="tourTitle">
+        <span id="tourStepLabel">Step 1 of 6</span>
+        <h2 id="tourTitle">Welcome</h2>
+        <p id="tourText">This quick tour shows the fastest path to a useful meeting record.</p>
+        <div class="tour-actions">
+          <button class="ghost" id="tourSkipButton">Skip</button>
+          <button class="ghost" id="tourBackButton">Back</button>
+          <button class="primary" id="tourNextButton">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="help-drawer" id="helpDrawer" hidden aria-label="Help">
+      <div class="help-panel" role="dialog" aria-labelledby="helpTitle">
+        <div class="panel-head">
+          <div>
+            <span class="eyeless-label">Help</span>
+            <h2 id="helpTitle">Fastest path to a useful meeting record</h2>
+          </div>
+          <button class="ghost" id="closeHelpButton">Close</button>
+        </div>
+        <div class="help-grid">
+          <article>
+            <strong>1. Check readiness</strong>
+            <p>Wait for the launch checklist to show what is ready. Screen Recording and Microphone permissions are the usual Mac setup steps.</p>
+          </article>
+          <article>
+            <strong>2. Pick a capture target</strong>
+            <p>Use the desktop helper for real meetings. Choose the whole display or the meeting window, then start recording.</p>
+          </article>
+          <article>
+            <strong>3. Transcribe intentionally</strong>
+            <p>Recordings stay local. Click Auto-transcribe only when you want to send the selected recording to OpenAI for transcription.</p>
+          </article>
+          <article>
+            <strong>4. Work from the notes</strong>
+            <p>Generate notes, ask questions, search the library, and export Markdown when you want meeting memory outside the app.</p>
+          </article>
+        </div>
+        <button class="primary" id="helpRestartTourButton">Restart guided tour</button>
+      </div>
+    </section>
     <script type="module" src="/app.js"></script>
   </body>
 </html>
