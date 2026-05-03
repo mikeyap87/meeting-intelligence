@@ -22,3 +22,4 @@
 - Added a restartable first-run guided tour plus a Help panel for recording, permissions, transcription, and notes workflows.
 - Generated, selected, and installed the Private Recorder app icon as macOS `.icns` resources for the local app bundle.
 - Simplified the dashboard after review: recorder-first header, compact status strip, collapsed readiness checklist, desktop helper controls inside the recorder, and working sidebar jumps.
+- Changed the left navigation from page-scroll jumps into app-style section switching, moved recording management actions into Library, and widened Notes actions so buttons stay inside the page.

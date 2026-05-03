@@ -17,10 +17,10 @@
           </div>
         </div>
         <nav class="nav">
-          <button class="nav-item active" data-jump="capture">Recorder</button>
-          <button class="nav-item" data-jump="library">Library</button>
-          <button class="nav-item" data-jump="intelligence">Notes</button>
-          <button class="nav-item" data-jump="setup">Settings</button>
+          <button class="nav-item active" data-view-button="recorder">Recorder</button>
+          <button class="nav-item" data-view-button="library">Library</button>
+          <button class="nav-item" data-view-button="notes">Notes</button>
+          <button class="nav-item" data-view-button="settings">Settings</button>
           <button class="nav-item" id="restartTourButton">Guided tour</button>
         </nav>
         <div class="privacy-card">
@@ -44,32 +44,8 @@
           </div>
         </header>
 
-        <section class="status-dock" aria-label="Local status" data-tour-target="setup">
-          <div class="status-card">
-            <span class="eyeless-label">Setup</span>
-            <strong id="settingsStatus">Checking local setup...</strong>
-          </div>
-          <div class="status-card">
-            <span class="eyeless-label">Storage</span>
-            <strong id="storageStatus">Local project folder</strong>
-            <label class="toggle-row">
-              <input id="autoTranscribeToggle" type="checkbox" />
-              <span>Auto-transcribe after recording</span>
-            </label>
-          </div>
-          <details class="setup-checklist" data-tour-target="readiness">
-            <summary>
-              <div>
-                <span class="eyeless-label">Readiness</span>
-                <strong id="setupScore">Checking...</strong>
-              </div>
-            </summary>
-            <div class="checklist-grid" id="setupChecklist"></div>
-          </details>
-        </section>
-
-        <section class="recorder-grid">
-          <section class="capture-panel" data-tour-target="capture">
+        <section class="view-page active" data-view="recorder">
+          <section class="capture-panel recorder-page" data-tour-target="capture">
             <div class="panel-head">
               <div>
                 <span class="eyeless-label">Capture</span>
@@ -147,26 +123,9 @@
               <div class="capture-message" id="uploadMessage" role="status">No file selected.</div>
             </div>
           </section>
-
-          <aside class="intelligence-panel" data-tour-target="intelligence">
-            <div class="panel-head">
-              <div>
-                <span class="eyeless-label">Intelligence</span>
-                <h2>Transcript and AI notes</h2>
-              </div>
-            </div>
-            <textarea id="transcriptInput" placeholder="Paste a transcript here, or record first and add transcript notes after. Timestamp lines like [00:12] This was said."></textarea>
-            <div class="inline-actions">
-              <button class="primary" id="saveTranscriptButton">Save transcript</button>
-              <button class="ghost" id="autoTranscribeButton">Auto-transcribe</button>
-              <button class="ghost" id="generateNotesButton">Regenerate notes</button>
-              <button class="ghost" id="summaryButton">Draft summary</button>
-            </div>
-            <div class="notes-output" id="notesOutput">Select or record a meeting to begin.</div>
-          </aside>
         </section>
 
-        <section class="detail-grid">
+        <section class="view-page" data-view="library">
           <section class="library-panel" data-tour-target="library">
             <div class="panel-head">
               <div>
@@ -174,20 +133,6 @@
                 <h2>Recordings</h2>
               </div>
               <span id="recordingCount">0 saved</span>
-            </div>
-            <div class="table" id="recordingsTable"></div>
-          </section>
-
-          <section class="chat-panel" data-tour-target="chat">
-            <div class="panel-head">
-              <div>
-                <span class="eyeless-label">Ask</span>
-                <h2>Meeting chat</h2>
-              </div>
-            </div>
-            <div class="selected-video">
-              <video id="player" controls playsinline></video>
-              <p id="selectedMeta">No recording selected.</p>
             </div>
             <div class="library-tools">
               <input id="librarySearchInput" type="search" placeholder="Search recordings..." aria-label="Search recordings" />
@@ -203,13 +148,75 @@
               <button class="ghost" id="archiveRecordingButton">Archive</button>
               <button class="ghost danger" id="deleteRecordingButton">Delete</button>
             </div>
-            <div class="chat-log" id="chatLog"></div>
-            <form class="chat-form" id="chatForm">
-              <input id="questionInput" type="text" placeholder="Ask what happened, action items, or where a topic came up..." />
-              <button class="primary" type="submit">Ask</button>
-            </form>
+            <div class="table" id="recordingsTable"></div>
           </section>
         </section>
+
+        <section class="view-page" data-view="notes">
+          <section class="notes-grid">
+            <aside class="intelligence-panel" data-tour-target="intelligence">
+              <div class="panel-head">
+                <div>
+                  <span class="eyeless-label">Intelligence</span>
+                  <h2>Transcript and AI notes</h2>
+                </div>
+              </div>
+              <textarea id="transcriptInput" placeholder="Paste a transcript here, or record first and add transcript notes after. Timestamp lines like [00:12] This was said."></textarea>
+              <div class="inline-actions">
+                <button class="primary" id="saveTranscriptButton">Save transcript</button>
+                <button class="ghost" id="autoTranscribeButton">Auto-transcribe</button>
+                <button class="ghost" id="generateNotesButton">Regenerate notes</button>
+                <button class="ghost" id="summaryButton">Draft summary</button>
+              </div>
+              <div class="notes-output" id="notesOutput">Select or record a meeting to begin.</div>
+            </aside>
+
+            <section class="chat-panel" data-tour-target="chat">
+              <div class="panel-head">
+                <div>
+                  <span class="eyeless-label">Ask</span>
+                  <h2>Meeting chat</h2>
+                </div>
+              </div>
+              <div class="selected-video">
+                <video id="player" controls playsinline></video>
+                <p id="selectedMeta">No recording selected.</p>
+              </div>
+              <div class="chat-log" id="chatLog"></div>
+              <form class="chat-form" id="chatForm">
+                <input id="questionInput" type="text" placeholder="Ask what happened, action items, or where a topic came up..." />
+                <button class="primary" type="submit">Ask</button>
+              </form>
+            </section>
+          </section>
+        </section>
+
+        <section class="view-page" data-view="settings">
+          <section class="settings-grid">
+            <section class="status-card" data-tour-target="setup">
+              <span class="eyeless-label">Setup</span>
+              <strong id="settingsStatus">Checking local setup...</strong>
+            </section>
+            <section class="status-card">
+              <span class="eyeless-label">Storage</span>
+              <strong id="storageStatus">Local project folder</strong>
+              <label class="toggle-row">
+                <input id="autoTranscribeToggle" type="checkbox" />
+                <span>Auto-transcribe after recording</span>
+              </label>
+            </section>
+            <details class="setup-checklist" data-tour-target="readiness" open>
+              <summary>
+                <div>
+                  <span class="eyeless-label">Readiness</span>
+                  <strong id="setupScore">Checking...</strong>
+                </div>
+              </summary>
+              <div class="checklist-grid" id="setupChecklist"></div>
+            </details>
+          </section>
+        </section>
+
       </main>
     </div>
 

@@ -96,31 +96,37 @@ const el = {
 
 const tourSteps = [
   {
+    view: "settings",
     target: "[data-tour-target='readiness']",
     title: "Start with readiness",
     text: "This tells you whether the local app, desktop helper, permissions, OpenAI key, and smoke recording are ready."
   },
   {
+    view: "settings",
     target: "[data-tour-target='setup']",
     title: "Choose the real capture path",
     text: "For Zoom or Meet, use the desktop helper controls. Pick a display or meeting window, set a duration, then start."
   },
   {
+    view: "recorder",
     target: "[data-tour-target='capture']",
     title: "Record or test safely",
     text: "Use the browser recorder as a fallback, or run the local test to prove the save and playback pipeline without a real meeting."
   },
   {
+    view: "notes",
     target: "[data-tour-target='intelligence']",
     title: "Transcribe when you choose",
     text: "Recordings stay local until you click Auto-transcribe or enable auto-transcribe. Notes and chat need a transcript first."
   },
   {
+    view: "library",
     target: "[data-tour-target='library']",
     title: "Keep meeting memory organized",
     text: "Search, filter, rename, archive, export, or delete recordings from the library once they are saved."
   },
   {
+    view: "notes",
     target: "[data-tour-target='chat']",
     title: "Ask the meeting what happened",
     text: "After transcription, ask for decisions, action items, follow-ups, timestamps, or where a topic came up."
@@ -232,6 +238,7 @@ function clearTourFocus() {
 function renderTourStep() {
   if (!el.onboardingOverlay) return;
   const step = tourSteps[state.tourStep];
+  setActiveView(step.view || "recorder", { scroll: false });
   clearTourFocus();
   const target = document.querySelector(step.target);
   target?.classList.add("tour-focus");
@@ -278,6 +285,26 @@ function showHelp() {
 
 function hideHelp() {
   el.helpDrawer.hidden = true;
+}
+
+function setActiveView(view, { scroll = true } = {}) {
+  const safeView = ["recorder", "library", "notes", "settings"].includes(view) ? view : "recorder";
+  document.querySelectorAll("[data-view]").forEach((page) => {
+    page.classList.toggle("active", page.dataset.view === safeView);
+  });
+  document.querySelectorAll("[data-view-button]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.viewButton === safeView);
+  });
+  if (window.location.hash !== `#${safeView}`) {
+    history.replaceState(null, "", `#${safeView}`);
+  }
+  if (scroll) {
+    document.querySelector(".workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function viewFromHash() {
+  return window.location.hash.replace("#", "") || "recorder";
 }
 
 function sourceTypeLabel(recording) {
@@ -1027,14 +1054,9 @@ document.querySelectorAll(".mode-button").forEach((button) => {
   });
 });
 
-document.querySelectorAll("[data-jump]").forEach((button) => {
+document.querySelectorAll("[data-view-button]").forEach((button) => {
   button.addEventListener("click", () => {
-    document.querySelectorAll("[data-jump]").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
-    document.querySelector(`[data-tour-target='${button.dataset.jump}']`)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+    setActiveView(button.dataset.viewButton);
   });
 });
 
@@ -1074,6 +1096,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 el.newMeetingButton.addEventListener("click", () => {
+  setActiveView("recorder");
   state.selectedId = null;
   el.titleInput.value = "Founder call";
   el.recordingTitle.textContent = "Founder call";
@@ -1145,7 +1168,9 @@ el.chatForm.addEventListener("submit", async (event) => {
   el.questionInput.value = "";
   await ask(question);
 });
+window.addEventListener("hashchange", () => setActiveView(viewFromHash(), { scroll: false }));
 
+setActiveView(viewFromHash(), { scroll: false });
 loadPreferences();
 updateSessionCard();
 loadSettingsStatus();

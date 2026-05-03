@@ -53,6 +53,10 @@ button {
 }
 
 .sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
   border-right: 1px solid var(--line-soft);
   padding: 20px;
   display: flex;
@@ -190,13 +194,34 @@ button {
 }
 
 .topbar-actions,
-.inline-actions,
 .controls,
 .chat-form,
 .title-row {
   display: flex;
   gap: 10px;
   align-items: center;
+}
+
+.inline-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+}
+
+.inline-actions button {
+  min-width: 0;
+  width: 100%;
+  white-space: normal;
+}
+
+.view-page {
+  display: none;
+  min-width: 0;
+}
+
+.view-page.active {
+  display: block;
 }
 
 .status-dock {
@@ -405,7 +430,9 @@ button {
 }
 
 .recorder-grid,
-.detail-grid {
+.detail-grid,
+.notes-grid,
+.settings-grid {
   min-width: 0;
   display: grid;
   gap: 18px;
@@ -417,6 +444,22 @@ button {
 
 .detail-grid {
   grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
+}
+
+.notes-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 0.85fr);
+}
+
+.settings-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-grid .setup-checklist {
+  grid-column: 1 / -1;
+}
+
+.recorder-page {
+  max-width: 980px;
 }
 
 .capture-panel,
@@ -770,7 +813,7 @@ textarea {
 
 .library-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px repeat(4, auto);
+  grid-template-columns: minmax(220px, 1fr) 150px repeat(4, minmax(92px, auto));
   gap: 8px;
   align-items: center;
   margin: 12px 0;
@@ -935,6 +978,8 @@ textarea {
 
   .recorder-grid,
   .detail-grid,
+  .notes-grid,
+  .settings-grid,
   .status-dock,
   .checklist-grid {
     grid-template-columns: 1fr;
@@ -964,9 +1009,9 @@ textarea {
 
   .workspace {
     display: block;
-    padding: 16px;
-    width: 100vw;
-    max-width: 100vw;
+    padding: 16px 64px 16px 16px;
+    width: 100%;
+    max-width: 100%;
     overflow-x: hidden;
   }
 
@@ -981,16 +1026,20 @@ textarea {
   .chat-form,
   .title-row,
   .status-dock,
+  .view-page,
+  .view-page > *,
   .setup-checklist,
   .checklist-grid,
   .recorder-grid,
   .detail-grid,
+  .notes-grid,
+  .settings-grid,
   .capture-panel,
   .intelligence-panel,
   .library-panel,
   .chat-panel {
-    width: 100%;
-    max-width: 100%;
+    width: calc(100vw - 96px);
+    max-width: calc(100vw - 96px);
   }
 
   .topbar,
@@ -1025,6 +1074,14 @@ textarea {
   .record-button,
   .mode-button {
     max-width: 100%;
+  }
+
+  textarea,
+  .recording-row,
+  .recording-row small,
+  .selected-video p,
+  .chat-message {
+    overflow-wrap: anywhere;
   }
 
   .topbar h1 {
@@ -1068,7 +1125,8 @@ textarea {
   }
 
   .session-card,
-  .library-tools {
+  .library-tools,
+  .inline-actions {
     grid-template-columns: 1fr;
   }
 
