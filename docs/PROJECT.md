@@ -31,8 +31,6 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Local double-click launcher for opening the app without remembering terminal commands.
 - Premium Mac-app visual refresh for the command-center dashboard.
 - Restartable guided onboarding tour and user-facing Help panel.
-- Guided field-test flow for checking recording, playback, transcription, notes, chat, and export readiness.
-- Structured notes cards and suggested meeting-chat prompts.
 - Approved Private Recorder app icon generated, converted to macOS icon resources, and installed into the Mac app bundle.
 
 ## Stack And Architecture
@@ -112,7 +110,7 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path, launch-readiness checklist, guided field-test flow, local Mac app wrapper, refreshed visual system, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path, launch-readiness checklist, local Mac app wrapper, refreshed visual system, Help panel, and guided onboarding are implemented.
 
 Still blocked: Developer ID signing/notarization, portable installer packaging, long-recording chunking, and a real meeting field test.
 
@@ -122,11 +120,11 @@ Desktop helper builds through SwiftPM, lists display/window targets, records sel
 
 Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and the dashboard reports 6/6 ready for local launch after target discovery completes.
 
-Design direction is now a premium local Mac utility: compact sidebar, calm dark command surface, stronger capture hierarchy, launch-readiness cards, guided field-test steps, structured meeting notes, suggested chat prompts, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and a privacy-forward shield/mic/camera app icon.
+Design direction is now a premium local Mac utility: compact sidebar, calm dark command surface, stronger capture hierarchy, launch-readiness cards, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and a privacy-forward shield/mic/camera app icon.
 
 ## Next Priorities
 
 1. Add longer-recording resilience: chunking for files over OpenAI's current upload limit, progress state, and safer retry behavior.
-2. Add longer-recording progress and retry states in the guided field-test flow.
+2. Add an in-app field-test mode that walks through recording, stopping, transcribing, notes, and export in one guided flow.
 3. Run a real Zoom/Meet field test when an actual call is available.
 4. Prepare public distribution later with Developer ID signing, hardened runtime review, notarization, and a DMG/pkg installer.

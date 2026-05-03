@@ -98,8 +98,6 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Launch-readiness checklist in the dashboard.
 - Premium Mac-app dashboard refresh.
 - Restartable guided tour and Help panel.
-- Guided field-test flow for checking recording, playback, transcription, notes, chat, and export readiness.
-- Structured notes cards and suggested meeting-chat prompts.
 - Private Recorder app icon installed in the Mac app bundle.
 
 ## What Is Not Live Yet
@@ -117,7 +115,7 @@ The dashboard-driven recording flow now has a visible session state and has pass
 
 The local Mac app bundle builds into `dist/Meeting Intelligence.app`, launches successfully, and shows the dashboard with a 6/6 local launch-readiness checklist on this Mac.
 
-The dashboard now includes a guided first-run tour, a Help panel, and a guided field-test flow for the main local workflow: readiness, desktop capture, transcription, notes, library, and meeting chat.
+The dashboard now includes a guided first-run tour and a Help panel for the main local workflow: readiness, desktop capture, transcription, notes, library, and meeting chat.
 
 The Mac app bundle uses the approved Private Recorder icon generated for this project.
 
