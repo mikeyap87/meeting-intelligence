@@ -8,6 +8,8 @@ const state = {
   sourceLabel: "Browser capture",
   pendingTranscript: "",
   selectedId: null,
+  selectedIds: new Set(),
+  lastSelectedLibraryId: null,
   recordings: [],
   desktopTargets: [],
   desktopJobStartedAt: "",
@@ -99,6 +101,7 @@ const el = {
   exportRecordingButton: document.querySelector("#exportRecordingButton"),
   archiveRecordingButton: document.querySelector("#archiveRecordingButton"),
   deleteRecordingButton: document.querySelector("#deleteRecordingButton"),
+  selectionSummary: document.querySelector("#selectionSummary"),
   player: document.querySelector("#player"),
   selectedMeta: document.querySelector("#selectedMeta"),
   selectedStatus: document.querySelector("#selectedStatus"),
@@ -828,6 +831,10 @@ async function loadRecordings(selectId = state.selectedId) {
   const response = await fetch("/api/recordings");
   const data = await response.json();
   state.recordings = data.recordings || [];
+  const existingIds = new Set(state.recordings.map((recording) => recording.id));
+  state.selectedIds = new Set([...state.selectedIds].filter((id) => existingIds.has(id)));
+  if (state.selectedId && !existingIds.has(state.selectedId)) state.selectedId = null;
+  if (state.lastSelectedLibraryId && !existingIds.has(state.lastSelectedLibraryId)) state.lastSelectedLibraryId = null;
   state.setup.sampleRecording = state.recordings.length > 0;
   el.recordingCount.textContent = `${state.recordings.length} saved`;
   renderSetupChecklist();
@@ -838,6 +845,12 @@ async function loadRecordings(selectId = state.selectedId) {
 
 function renderRecordings() {
   const visibleRecordings = filteredRecordings();
+  const visibleIds = new Set(visibleRecordings.map((recording) => recording.id));
+  state.selectedIds = new Set([...state.selectedIds].filter((id) => visibleIds.has(id)));
+  if (state.lastSelectedLibraryId && !visibleIds.has(state.lastSelectedLibraryId)) {
+    state.lastSelectedLibraryId = state.selectedId && visibleIds.has(state.selectedId) ? state.selectedId : null;
+  }
+  renderLibrarySelectionSummary();
   if (!state.recordings.length) {
     el.recordingsTable.innerHTML = `<div class="notes-output">No meetings yet. Record one above to start the library.</div>`;
     return;
@@ -848,7 +861,7 @@ function renderRecordings() {
   }
   el.recordingsTable.innerHTML = visibleRecordings
     .map((recording) => `
-      <button class="recording-row ${recording.id === state.selectedId ? "active" : ""} ${recording.archived ? "archived" : ""}" data-id="${recording.id}">
+      <button class="recording-row ${recording.id === state.selectedId ? "active" : ""} ${state.selectedIds.has(recording.id) ? "selected" : ""} ${recording.archived ? "archived" : ""}" data-id="${recording.id}" aria-pressed="${state.selectedIds.has(recording.id) ? "true" : "false"}">
         <span>
           <strong>${escapeHtml(recording.title)}</strong>
           <small>${escapeHtml(sourceTypeLabel(recording))}${recording.captureTarget ? ` &middot; ${escapeHtml(recording.captureTarget)}` : ""} &middot; ${new Date(recording.createdAt).toLocaleString()} &middot; ${formatDuration(recording.durationMs)} &middot; ${formatBytes(recording.sizeBytes)}</small>
@@ -858,8 +871,55 @@ function renderRecordings() {
     `)
     .join("");
   document.querySelectorAll(".recording-row").forEach((button) => {
-    button.addEventListener("click", () => selectRecording(button.dataset.id));
+    button.addEventListener("click", (event) => handleLibraryRowClick(button.dataset.id, event));
   });
+}
+
+function renderLibrarySelectionSummary() {
+  const count = state.selectedIds.size;
+  if (el.selectionSummary) {
+    el.selectionSummary.textContent = count === 1 ? "1 selected" : `${count} selected`;
+  }
+  if (el.deleteRecordingButton) {
+    el.deleteRecordingButton.textContent = count > 1 ? `Delete ${count}` : "Delete";
+  }
+  if (el.renameRecordingButton) el.renameRecordingButton.disabled = count > 1;
+  if (el.exportRecordingButton) el.exportRecordingButton.disabled = count > 1;
+}
+
+function handleLibraryRowClick(id, event = {}) {
+  const visibleRecordings = filteredRecordings();
+  const visibleIds = visibleRecordings.map((recording) => recording.id);
+  const isRangeSelect = Boolean(event.shiftKey && state.lastSelectedLibraryId && visibleIds.includes(state.lastSelectedLibraryId));
+  const isToggleSelect = Boolean(event.metaKey || event.ctrlKey);
+
+  if (isRangeSelect) {
+    const start = visibleIds.indexOf(state.lastSelectedLibraryId);
+    const end = visibleIds.indexOf(id);
+    const [from, to] = start < end ? [start, end] : [end, start];
+    state.selectedIds = new Set(visibleIds.slice(from, to + 1));
+    selectRecording(id, { preserveMultiSelection: true, updateLastSelection: false });
+    return;
+  }
+
+  if (isToggleSelect) {
+    if (state.selectedIds.has(id)) {
+      state.selectedIds.delete(id);
+      if (state.selectedId === id) {
+        state.selectedId = [...state.selectedIds][0] || null;
+      }
+    } else {
+      state.selectedIds.add(id);
+      state.selectedId = id;
+    }
+    state.lastSelectedLibraryId = id;
+    if (state.selectedId) selectRecording(state.selectedId, { preserveMultiSelection: true });
+    else renderRecordings();
+    return;
+  }
+
+  state.selectedIds = new Set([id]);
+  selectRecording(id, { preserveMultiSelection: true });
 }
 
 function filteredRecordings() {
@@ -883,10 +943,12 @@ function filteredRecordings() {
   });
 }
 
-function selectRecording(id) {
+function selectRecording(id, { preserveMultiSelection = false, updateLastSelection = true } = {}) {
   const recording = state.recordings.find((item) => item.id === id);
   if (!recording) return;
   state.selectedId = id;
+  if (!preserveMultiSelection) state.selectedIds = new Set([id]);
+  if (updateLastSelection) state.lastSelectedLibraryId = id;
   el.player.src = `/recordings/${recording.file}`;
   const target = recording.captureTarget ? ` / ${recording.captureTarget}` : "";
   el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)}${target} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
@@ -983,6 +1045,11 @@ function selectedRecording() {
   return state.recordings.find((item) => item.id === state.selectedId) || null;
 }
 
+function selectedLibraryRecordings() {
+  const ids = state.selectedIds.size ? state.selectedIds : new Set(state.selectedId ? [state.selectedId] : []);
+  return state.recordings.filter((recording) => ids.has(recording.id));
+}
+
 async function updateRecording(id, patch) {
   const response = await fetch(`/api/recordings/${id}`, {
     method: "PATCH",
@@ -1013,16 +1080,34 @@ async function archiveSelectedRecording() {
 }
 
 async function deleteSelectedRecording() {
-  const recording = selectedRecording();
-  if (!recording) return alert("Select a recording first.");
-  const ok = confirm(`Delete "${recording.title}" from this Mac?\n\nThis removes the local media file and metadata from this project folder.`);
+  const recordings = selectedLibraryRecordings();
+  if (!recordings.length) return alert("Select one or more recordings first.");
+  const titlePreview = recordings.length === 1
+    ? `"${recordings[0].title}"`
+    : `${recordings.length} recordings`;
+  const ok = confirm(`Delete ${titlePreview} from this Mac?\n\nThis removes the selected local media ${recordings.length === 1 ? "file" : "files"} and metadata from this project folder.`);
   if (!ok) return;
-  const response = await fetch(`/api/recordings/${recording.id}`, { method: "DELETE" });
-  const data = await response.json();
-  if (!response.ok) return alert(data.error || "Could not delete recording.");
+  el.deleteRecordingButton.disabled = true;
+  const failures = [];
+  for (const recording of recordings) {
+    try {
+      const response = await fetch(`/api/recordings/${recording.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) failures.push(data.error || `Could not delete "${recording.title}".`);
+    } catch (error) {
+      failures.push(error.message || `Could not delete "${recording.title}".`);
+    }
+  }
+  el.deleteRecordingButton.disabled = false;
+  if (failures.length) {
+    await loadRecordings(state.selectedId);
+    return alert(`Some recordings could not be deleted:\n\n${failures.join("\n")}`);
+  }
   state.selectedId = null;
+  state.selectedIds = new Set();
+  state.lastSelectedLibraryId = null;
   await loadRecordings(null);
-  setCaptureMessage("Recording deleted locally.", "good");
+  setCaptureMessage(recordings.length === 1 ? "Recording deleted locally." : `${recordings.length} recordings deleted locally.`, "good");
 }
 
 function exportSelectedRecording() {

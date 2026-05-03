@@ -121,7 +121,7 @@ Split a longer recording into local transcription chunks:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, record-until-stop behavior with a hidden safety limit, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, long-recording chunking, live progress/retry, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, record-until-stop behavior with a hidden safety limit, meeting library, multi-select cleanup controls, opt-in transcription path with selected-recording readiness checks, long-recording chunking, live progress/retry, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
 
 Still blocked: Developer ID signing/notarization, portable installer packaging, and a final real meeting field test.
 

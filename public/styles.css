@@ -851,9 +851,26 @@ textarea {
   background: rgba(88, 214, 199, 0.09);
 }
 
+.recording-row.selected {
+  border-color: rgba(229, 184, 107, 0.5);
+  background: rgba(229, 184, 107, 0.08);
+}
+
+.recording-row.active.selected {
+  border-color: rgba(88, 214, 199, 0.65);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
 .recording-row strong {
   display: block;
   margin-bottom: 4px;
+}
+
+.selection-summary {
+  align-self: center;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .recording-row small,
@@ -894,7 +911,7 @@ textarea {
 
 .library-tools {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 150px repeat(4, minmax(92px, auto));
+  grid-template-columns: minmax(220px, 1fr) 150px repeat(4, minmax(92px, auto)) auto;
   gap: 8px;
   align-items: center;
   margin: 12px 0;
