@@ -1035,7 +1035,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && pathname === "/api/desktop/record/start") {
       const body = await parseJson(req);
-      const duration = Math.min(300, Math.max(5, Number(body.duration || 30)));
+      const duration = Math.min(21600, Math.max(60, Number(body.duration || 7200)));
       const title = String(body.title || `Desktop test ${new Date().toLocaleString()}`).slice(0, 120);
       const sourceApp = String(body.sourceApp || "").slice(0, 80);
       const targetType = ["display", "window"].includes(body.targetType) ? body.targetType : "display";

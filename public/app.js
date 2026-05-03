@@ -35,6 +35,8 @@ const state = {
   }
 };
 
+const DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS = 2 * 60 * 60;
+
 const el = {
   refreshButton: document.querySelector("#refreshButton"),
   helpButton: document.querySelector("#helpButton"),
@@ -116,13 +118,13 @@ const tourSteps = [
     view: "settings",
     target: "[data-tour-target='setup']",
     title: "Choose the real capture path",
-    text: "For Zoom or Meet, use the desktop recorder. Pick a display or meeting window, set a duration, then start."
+    text: "For Zoom or Meet, use the desktop recorder. Pick a display or meeting window, start recording, then stop when the meeting ends."
   },
   {
     view: "recorder",
     target: "[data-tour-target='capture']",
     title: "Name and record the meeting",
-    text: "The name field is just the title for this recording. Pick your display or meeting window, set the length in seconds, then start recording."
+    text: "The name field is just the title for this recording. Pick your display or meeting window, then start recording. It keeps going until you stop it."
   },
   {
     view: "notes",
@@ -205,7 +207,7 @@ function savePreferences() {
   localStorage.setItem("meeting-intelligence-preferences", JSON.stringify(state.preferences));
 }
 
-function updateSessionCard({ target = "No active recording", detail = "Choose a display or window, set the length, then start recording.", elapsedMs = 0, durationMs = 0 } = {}) {
+function updateSessionCard({ target = "No active recording", detail = "Choose a display or window, then start recording. Click Stop recording when the meeting ends.", elapsedMs = 0, durationMs = 0 } = {}) {
   el.sessionTarget.textContent = target;
   el.sessionDetail.textContent = detail;
   el.sessionElapsed.textContent = formatDuration(elapsedMs);
@@ -373,7 +375,7 @@ function isDesktopJobFresh(job = {}) {
   if (!job.startedAt) return false;
   const started = new Date(job.startedAt).getTime();
   if (!Number.isFinite(started)) return false;
-  const expectedMs = Math.max(5, Number(job.duration || 30)) * 1000;
+  const expectedMs = Math.max(5, Number(job.duration || DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS)) * 1000;
   return Date.now() - started < expectedMs + 15000;
 }
 
@@ -1117,7 +1119,10 @@ async function startDesktopRecording() {
     return;
   }
   const title = el.titleInput.value.trim() || "New meeting";
-  const duration = Math.min(300, Math.max(5, Number(el.desktopDurationInput.value || 30)));
+  const duration = Math.min(
+    DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS,
+    Math.max(60, Number(el.desktopDurationInput.value || DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS))
+  );
   state.desktopJobStartedAt = new Date().toISOString();
   el.startDesktopButton.disabled = true;
   el.stopDesktopButton.disabled = false;
@@ -1125,11 +1130,11 @@ async function startDesktopRecording() {
   setRecorderState("Desktop recording");
   updateSessionCard({
     target: target.name,
-    detail: `Recording this ${target.type}. You can stop early if the meeting ends sooner.`,
+    detail: `Recording this ${target.type}. Click Stop recording when the meeting ends.`,
     elapsedMs: 0,
-    durationMs: duration * 1000
+    durationMs: 0
   });
-  el.helperStatus.textContent = `Starting ${duration}-second recording...`;
+  el.helperStatus.textContent = "Starting recording...";
   const response = await fetch("/api/desktop/record/start", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1157,13 +1162,13 @@ function setupFieldTest() {
   setActiveView("recorder");
   el.titleInput.value = "60-second real meeting test";
   el.recordingTitle.textContent = "60-second real meeting test";
-  el.desktopDurationInput.value = "60";
-  setCaptureMessage("Field test ready: choose the Zoom/Meet window or display, then click Start recording. After it saves, transcribe it and ask one question.", "good");
+  el.desktopDurationInput.value = String(DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS);
+  setCaptureMessage("Field test ready: choose the Zoom/Meet window or display, click Start recording, talk for about 60 seconds, then click Stop recording. After it saves, transcribe it and ask one question.", "good");
   updateSessionCard({
     target: "60-second field test",
-    detail: "Use the recommended recorder, then transcribe and ask one question to mark V1 as field-tested.",
+    detail: "Record about 60 seconds, stop manually, then transcribe and ask one question to mark V1 as field-tested.",
     elapsedMs: 0,
-    durationMs: 60000
+    durationMs: 0
   });
 }
 
@@ -1201,10 +1206,10 @@ async function pollDesktopJob() {
     updateSessionCard({
       target: job.captureTarget || job.title || "Desktop recording",
       detail: job.status === "running"
-        ? `Recording ${formatDuration(elapsedMs)} of ${formatDuration(Number(job.duration || 0) * 1000)}.`
+        ? `Recording ${formatDuration(elapsedMs)}. Click Stop recording when the meeting ends.`
         : friendlyStatus,
       elapsedMs,
-      durationMs: Number(job.duration || 0) * 1000
+      durationMs: 0
     });
     el.helperStatus.textContent = friendlyStatus;
     if (job.status === "completed") {
@@ -1218,8 +1223,8 @@ async function pollDesktopJob() {
         detail: state.preferences.autoTranscribeAfterRecording
           ? "Saved locally. Automatic transcription is starting now."
           : "Saved locally. Auto-transcribe is off, so nothing was sent to OpenAI.",
-        elapsedMs: Number(job.duration || 0) * 1000,
-        durationMs: Number(job.duration || 0) * 1000
+        elapsedMs: Math.max(0, Date.now() - new Date(job.startedAt).getTime()),
+        durationMs: 0
       });
       await loadRecordings(null);
       if (state.preferences.autoTranscribeAfterRecording) {
@@ -1439,7 +1444,7 @@ el.startDesktopButton.addEventListener("click", () => startDesktopRecording().ca
 }));
 el.stopDesktopButton.addEventListener("click", () => stopDesktopRecording().catch((error) => {
   el.stopDesktopButton.disabled = false;
-  el.helperStatus.textContent = error.message || "Could not stop helper.";
+  el.helperStatus.textContent = error.message || "Could not stop recording.";
 }));
 el.refreshTargetsButton.addEventListener("click", () => loadDesktopTargets());
 el.startFieldTestButton.addEventListener("click", setupFieldTest);

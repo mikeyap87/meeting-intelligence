@@ -374,7 +374,7 @@ button {
 
 .helper-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px repeat(3, auto);
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
   gap: 8px;
   margin-top: 10px;
 }

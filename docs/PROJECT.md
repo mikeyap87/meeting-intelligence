@@ -121,13 +121,13 @@ Split a longer recording into local transcription chunks:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, long-recording chunking, live progress/retry, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, record-until-stop behavior with a hidden safety limit, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, long-recording chunking, live progress/retry, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
 
 Still blocked: Developer ID signing/notarization, portable installer packaging, and a final real meeting field test.
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded. Long recordings now use a Mac helper chunking pass before provider upload, with generated chunks kept in ignored local storage.
 
-Desktop helper builds through SwiftPM, lists display/window targets, records selected windows, registers completed recordings through the local Node API, has a dashboard-visible session state, and can be stopped early from the dashboard while still registering the saved MP4.
+Desktop helper builds through SwiftPM, lists display/window targets, records selected windows until Mike clicks Stop recording, registers completed recordings through the local Node API, has a dashboard-visible session state, and keeps a hidden safety limit to prevent accidental endless recording.
 
 Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and includes clearer startup failure actions for opening the project folder, logs, and browser fallback.
 

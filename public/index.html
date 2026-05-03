@@ -72,10 +72,7 @@
                     <option value="">Loading displays and windows...</option>
                   </select>
                 </label>
-                <label>
-                  <span>Length</span>
-                  <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Recording length in seconds" />
-                </label>
+                <input id="desktopDurationInput" type="hidden" value="7200" />
                 <button class="ghost compact-action" id="refreshTargetsButton">Refresh list</button>
                 <button class="ghost compact-action" id="startDesktopButton">Start recording</button>
                 <button class="ghost danger compact-action" id="stopDesktopButton" disabled>Stop recording</button>
@@ -86,7 +83,7 @@
               <div>
                 <span class="eyeless-label">Current recording</span>
                 <strong id="sessionTarget">No active recording</strong>
-                <p id="sessionDetail">Choose a display or window, set the length, then start recording.</p>
+                <p id="sessionDetail">Choose a display or window, then start recording. Click Stop recording when the meeting ends.</p>
               </div>
               <div class="session-meter">
                 <span id="sessionElapsed">00:00</span>
@@ -116,7 +113,7 @@
               <button class="ghost danger" id="stopButton" disabled>Stop</button>
             </div>
             <p class="hint" id="captureHint">Use the recommended recorder for Zoom, Meet, browser calls, or your full screen. The browser fallback is only there if you want a quick manual screen recording from the browser.</p>
-            <div class="capture-message" id="captureMessage" role="status">Ready to record. Pick what to record, set the length, then start recording.</div>
+            <div class="capture-message" id="captureMessage" role="status">Ready to record. Pick what to record, then click Start recording. It keeps going until you stop it.</div>
 
             <div class="upload-tray">
               <div>

@@ -103,6 +103,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for display versus individual window recording.
 - Dashboard Start recording and Stop recording controls for native Mac recordings.
+- Desktop recordings run until you click Stop recording, with a hidden safety limit to prevent accidental endless recording.
 - Native Mac app wrapper with embedded dashboard window.
 - Double-click local launcher for the dashboard.
 - Launch-readiness checklist in the dashboard.
