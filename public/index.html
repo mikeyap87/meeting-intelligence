@@ -55,31 +55,38 @@
             </div>
 
             <div class="title-row">
-              <input id="titleInput" type="text" value="Founder call" aria-label="Meeting title" />
+              <label class="field-label" for="titleInput">Recording name</label>
+              <input id="titleInput" type="text" value="New meeting" aria-label="Recording name" />
               <span id="timer">00:00</span>
             </div>
 
             <div class="desktop-control-card">
               <div>
-                <span class="eyeless-label">Desktop helper</span>
-                <strong id="helperStatus">Checking helper...</strong>
+                <span class="eyeless-label">Recommended recorder</span>
+                <strong id="helperStatus">Checking desktop recorder...</strong>
               </div>
               <div class="helper-controls">
-                <select id="desktopTargetSelect" aria-label="Desktop recording target">
-                  <option value="">Loading targets...</option>
-                </select>
-                <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Desktop recording duration in seconds" />
-                <button class="ghost compact-action" id="refreshTargetsButton">Refresh targets</button>
-                <button class="ghost compact-action" id="startDesktopButton">Start helper</button>
-                <button class="ghost danger compact-action" id="stopDesktopButton" disabled>Stop helper</button>
+                <label>
+                  <span>What to record</span>
+                  <select id="desktopTargetSelect" aria-label="What to record">
+                    <option value="">Loading displays and windows...</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Length</span>
+                  <input id="desktopDurationInput" type="number" min="5" max="300" value="30" aria-label="Recording length in seconds" />
+                </label>
+                <button class="ghost compact-action" id="refreshTargetsButton">Refresh list</button>
+                <button class="ghost compact-action" id="startDesktopButton">Start recording</button>
+                <button class="ghost danger compact-action" id="stopDesktopButton" disabled>Stop recording</button>
               </div>
             </div>
 
             <div class="session-card" id="sessionCard">
               <div>
-                <span class="eyeless-label">Session</span>
+                <span class="eyeless-label">Current recording</span>
                 <strong id="sessionTarget">No active recording</strong>
-                <p id="sessionDetail">Choose a source to begin.</p>
+                <p id="sessionDetail">Choose a display or window, set the length, then start recording.</p>
               </div>
               <div class="session-meter">
                 <span id="sessionElapsed">00:00</span>
@@ -104,13 +111,12 @@
               </div>
               <button class="record-button" id="recordButton">
                 <span></span>
-                Record
+                Browser fallback
               </button>
-              <button class="ghost" id="pipelineTestButton">Run local test</button>
               <button class="ghost danger" id="stopButton" disabled>Stop</button>
             </div>
-            <p class="hint" id="captureHint">On Mac, true system-wide audio still needs a desktop helper. This V1 captures what the browser can provide.</p>
-            <div class="capture-message" id="captureMessage" role="status">Ready to test real capture or run a local pipeline check.</div>
+            <p class="hint" id="captureHint">Use the recommended recorder for Zoom, Meet, browser calls, or your full screen. The browser fallback is only there if you want a quick manual screen recording from the browser.</p>
+            <div class="capture-message" id="captureMessage" role="status">Ready to record. Pick what to record, set the length, then start recording.</div>
 
             <div class="upload-tray">
               <div>
@@ -218,7 +224,7 @@
             <section class="status-card real-test-card">
               <span class="eyeless-label">Real meeting test</span>
               <strong id="fieldTestStatus">Needs 60-second field test</strong>
-              <p id="fieldTestDetail">Use Desktop helper for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.</p>
+              <p id="fieldTestDetail">Use the desktop recorder for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.</p>
               <div class="mini-checklist" id="fieldTestChecklist"></div>
               <button class="ghost compact-action" id="startFieldTestButton">Set up 60-second test</button>
             </section>
@@ -257,7 +263,7 @@
           </article>
           <article>
             <strong>2. Pick a capture target</strong>
-            <p>Use the desktop helper for real meetings. Choose the whole display or the meeting window, then start recording.</p>
+            <p>Use the desktop recorder for real meetings. Choose the whole display or the meeting window, then start recording.</p>
           </article>
           <article>
             <strong>3. Transcribe intentionally</strong>

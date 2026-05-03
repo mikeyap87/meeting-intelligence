@@ -110,19 +110,19 @@ const tourSteps = [
     view: "settings",
     target: "[data-tour-target='readiness']",
     title: "Start with readiness",
-    text: "This tells you whether the local app, desktop helper, permissions, OpenAI key, and smoke recording are ready."
+    text: "This tells you whether the local app, desktop recorder, permissions, OpenAI key, and smoke recording are ready."
   },
   {
     view: "settings",
     target: "[data-tour-target='setup']",
     title: "Choose the real capture path",
-    text: "For Zoom or Meet, use the desktop helper controls. Pick a display or meeting window, set a duration, then start."
+    text: "For Zoom or Meet, use the desktop recorder. Pick a display or meeting window, set a duration, then start."
   },
   {
     view: "recorder",
     target: "[data-tour-target='capture']",
-    title: "Record or test safely",
-    text: "Use the browser recorder as a fallback, or run the local test to prove the save and playback pipeline without a real meeting."
+    title: "Name and record the meeting",
+    text: "The name field is just the title for this recording. Pick your display or meeting window, set the length in seconds, then start recording."
   },
   {
     view: "notes",
@@ -205,7 +205,7 @@ function savePreferences() {
   localStorage.setItem("meeting-intelligence-preferences", JSON.stringify(state.preferences));
 }
 
-function updateSessionCard({ target = "No active recording", detail = "Choose a source to begin.", elapsedMs = 0, durationMs = 0 } = {}) {
+function updateSessionCard({ target = "No active recording", detail = "Choose a display or window, set the length, then start recording.", elapsedMs = 0, durationMs = 0 } = {}) {
   el.sessionTarget.textContent = target;
   el.sessionDetail.textContent = detail;
   el.sessionElapsed.textContent = formatDuration(elapsedMs);
@@ -233,8 +233,8 @@ function renderSetupChecklist() {
     },
     {
       key: "helper",
-      label: "Desktop helper",
-      detail: state.setup.helper ? "Native capture helper is installed" : "Build the ScreenCaptureKit helper"
+      label: "Desktop recorder",
+      detail: state.setup.helper ? "Native Mac recorder is installed" : "Build the native Mac recorder"
     },
     {
       key: "targets",
@@ -249,7 +249,7 @@ function renderSetupChecklist() {
     {
       key: "sampleRecording",
       label: "Smoke recording",
-      detail: state.setup.sampleRecording ? "At least one local recording exists" : "Run local test or helper test once"
+      detail: state.setup.sampleRecording ? "At least one local recording exists" : "Make one short recording to confirm saving works"
     }
   ];
   const readyCount = items.filter((item) => state.setup[item.key]).length;
@@ -273,7 +273,7 @@ function renderFieldTestCard() {
     : "Needs 60-second field test";
   el.fieldTestDetail.textContent = passed
     ? `Last passed with "${state.fieldTest.title || "Desktop recording"}".`
-    : "Use Desktop helper for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.";
+    : "Use the desktop recorder for a real Zoom or Meet-style check: record 60 seconds, transcribe, generate notes, then ask one question.";
   const items = [
     ["helper", "Helper"],
     ["screen", "Screen"],
@@ -361,9 +361,37 @@ function viewFromHash() {
   return window.location.hash.replace("#", "") || "recorder";
 }
 
+function cleanDesktopLog(message = "") {
+  const text = String(message || "").trim();
+  if (!text) return "";
+  if (/build complete/i.test(text)) return "";
+  if (/swift build/i.test(text)) return "";
+  return text;
+}
+
+function isDesktopJobFresh(job = {}) {
+  if (!job.startedAt) return false;
+  const started = new Date(job.startedAt).getTime();
+  if (!Number.isFinite(started)) return false;
+  const expectedMs = Math.max(5, Number(job.duration || 30)) * 1000;
+  return Date.now() - started < expectedMs + 15000;
+}
+
+function friendlyDesktopStatus(job = {}) {
+  const status = job.status || "idle";
+  const latestLog = cleanDesktopLog(job.logs?.[job.logs.length - 1] || "");
+  if (status === "running" && !isDesktopJobFresh(job)) return "Ready to record your screen or a meeting window.";
+  if (status === "running") return "Recording now...";
+  if (status === "starting") return "Starting recorder...";
+  if (status === "stopping") return "Stopping and saving...";
+  if (status === "completed") return "Recording saved locally.";
+  if (status === "failed") return latestLog || "Recording failed. Check permissions and try again.";
+  return latestLog || "Recorder ready.";
+}
+
 function sourceTypeLabel(recording) {
   const type = recording.sourceType || "browser";
-  if (type === "desktop") return "Desktop helper";
+  if (type === "desktop") return "Desktop recording";
   if (type === "upload") return "Upload";
   return recording.sourceLabel || "Browser";
 }
@@ -404,7 +432,7 @@ function transcriptionReadiness(recording) {
         return {
           ok: false,
           tone: "bad",
-          message: `This longer ${String(recording.file || "recording").split(".").pop()?.toUpperCase() || "file"} recording is above the one-pass limit. Use Desktop helper MP4 or upload MP4, M4A, MP3, or WAV for long-recording chunking.`
+          message: `This longer ${String(recording.file || "recording").split(".").pop()?.toUpperCase() || "file"} recording is above the one-pass limit. Use desktop-recorded MP4 or upload MP4, M4A, MP3, or WAV for long-recording chunking.`
         };
       }
       if (!state.setup.openai) {
@@ -494,18 +522,18 @@ function explainCaptureError(error) {
   });
 
   if (permissionDenied) {
-    return "Screen or mic permission was denied. In the Codex sidebar browser this can happen even when the app is fine. Use Run local test to verify the recorder, or open this same URL in Chrome/Safari and allow Screen Recording/Microphone when macOS asks.";
+    return "Screen or mic permission was denied. For real meetings, use the recommended desktop recorder and allow Screen Recording/Microphone when macOS asks.";
   }
 
   if (name === "NotFoundError") {
-    return "No capture source was available. Try a visible window/screen, or use Run local test to verify the local save pipeline.";
+    return "No capture source was available. Open the window you want to record, refresh the list, and try again.";
   }
 
   if (name === "AbortError") {
     return "Screen selection was cancelled. Nothing was recorded.";
   }
 
-  return message || "Could not start recording. Use Run local test to verify the local save pipeline, then try real capture again.";
+  return message || "Could not start recording. Refresh the display/window list, check permissions, and try again.";
 }
 
 async function captureStream(mode) {
@@ -565,7 +593,7 @@ function chooseMimeType() {
 
 async function startRecording() {
   if (!navigator.mediaDevices?.getDisplayMedia) {
-    setCaptureMessage("This browser cannot record screen/window video. Try Chrome or Edge, or use Run local test to verify the save pipeline.", "bad");
+    setCaptureMessage("This browser cannot record screen/window video. Use the recommended desktop recorder or upload an existing file.", "bad");
     return;
   }
 
@@ -604,7 +632,7 @@ function beginRecording(stream, { sourceLabel, transcriptAfterUpload = "" }) {
   recorder.start(1000);
 
   el.recordButton.disabled = true;
-  el.pipelineTestButton.disabled = true;
+  if (el.pipelineTestButton) el.pipelineTestButton.disabled = true;
   el.stopButton.disabled = false;
   setRecorderState("Recording");
   setCaptureMessage(`${sourceLabel} is recording locally. Stop when ready.`, "good");
@@ -625,7 +653,7 @@ async function stopRecording() {
   tracks.forEach((track) => track.stop());
   state.mediaStream?._audioContext?.close?.();
   el.recordButton.disabled = false;
-  el.pipelineTestButton.disabled = false;
+  if (el.pipelineTestButton) el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
 }
 
@@ -862,7 +890,6 @@ function selectRecording(id) {
   el.selectedMeta.textContent = `${recording.title} / ${sourceTypeLabel(recording)}${target} / ${formatDuration(recording.durationMs)} / ${recording.mimeType}`;
   el.transcriptInput.value = recording.transcriptText || "";
   el.notesOutput.textContent = notesText(recording);
-  el.recordingTitle.textContent = recording.title;
   el.archiveRecordingButton.textContent = recording.archived ? "Restore" : "Archive";
   renderSelectedStatus(recording);
   renderChat(recording);
@@ -1086,10 +1113,10 @@ async function generateNotes() {
 async function startDesktopRecording() {
   const target = selectedDesktopTarget();
   if (!target) {
-    el.helperStatus.textContent = "Choose a display or window first.";
+    el.helperStatus.textContent = "Choose what to record first.";
     return;
   }
-  const title = el.titleInput.value.trim() || "Desktop test";
+  const title = el.titleInput.value.trim() || "New meeting";
   const duration = Math.min(300, Math.max(5, Number(el.desktopDurationInput.value || 30)));
   state.desktopJobStartedAt = new Date().toISOString();
   el.startDesktopButton.disabled = true;
@@ -1098,11 +1125,11 @@ async function startDesktopRecording() {
   setRecorderState("Desktop recording");
   updateSessionCard({
     target: target.name,
-    detail: `Desktop helper is recording ${target.type}.`,
+    detail: `Recording this ${target.type}. You can stop early if the meeting ends sooner.`,
     elapsedMs: 0,
     durationMs: duration * 1000
   });
-  el.helperStatus.textContent = `Starting ${duration}s helper recording...`;
+  el.helperStatus.textContent = `Starting ${duration}-second recording...`;
   const response = await fetch("/api/desktop/record/start", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1117,7 +1144,7 @@ async function startDesktopRecording() {
   });
   const data = await response.json();
   if (!response.ok) {
-    el.helperStatus.textContent = data.error || "Desktop helper could not start.";
+    el.helperStatus.textContent = data.error || "Desktop recorder could not start.";
     el.startDesktopButton.disabled = false;
     el.stopDesktopButton.disabled = true;
     el.refreshTargetsButton.disabled = false;
@@ -1131,10 +1158,10 @@ function setupFieldTest() {
   el.titleInput.value = "60-second real meeting test";
   el.recordingTitle.textContent = "60-second real meeting test";
   el.desktopDurationInput.value = "60";
-  setCaptureMessage("Field test ready: choose the Zoom/Meet window or display, then click Start helper. After it saves, transcribe it and ask one question.", "good");
+  setCaptureMessage("Field test ready: choose the Zoom/Meet window or display, then click Start recording. After it saves, transcribe it and ask one question.", "good");
   updateSessionCard({
     target: "60-second field test",
-    detail: "Use Desktop helper, then transcribe and ask one question to mark V1 as field-tested.",
+    detail: "Use the recommended recorder, then transcribe and ask one question to mark V1 as field-tested.",
     elapsedMs: 0,
     durationMs: 60000
   });
@@ -1152,7 +1179,7 @@ function maybeMarkFieldTestPassed(recording) {
 
 async function stopDesktopRecording() {
   el.stopDesktopButton.disabled = true;
-  el.helperStatus.textContent = "Stopping helper and finalizing recording...";
+  el.helperStatus.textContent = "Stopping and saving recording...";
   const response = await fetch("/api/desktop/record/stop", { method: "POST" });
   const data = await response.json();
   if (!response.ok) {
@@ -1169,15 +1196,17 @@ async function pollDesktopJob() {
     const data = await response.json();
     const job = data.job;
     if (!job) break;
-    const latestLog = job.logs?.[job.logs.length - 1] || "";
+    const friendlyStatus = friendlyDesktopStatus(job);
     const elapsedMs = Math.max(0, Date.now() - new Date(job.startedAt).getTime());
     updateSessionCard({
-      target: job.captureTarget || job.title || "Desktop helper",
-      detail: latestLog ? latestLog.slice(0, 140) : `Desktop helper is ${job.status}.`,
+      target: job.captureTarget || job.title || "Desktop recording",
+      detail: job.status === "running"
+        ? `Recording ${formatDuration(elapsedMs)} of ${formatDuration(Number(job.duration || 0) * 1000)}.`
+        : friendlyStatus,
       elapsedMs,
       durationMs: Number(job.duration || 0) * 1000
     });
-    el.helperStatus.textContent = `${job.status}${latestLog ? ` / ${latestLog.slice(0, 90)}` : ""}`;
+    el.helperStatus.textContent = friendlyStatus;
     if (job.status === "completed") {
       el.startDesktopButton.disabled = false;
       el.stopDesktopButton.disabled = true;
@@ -1243,9 +1272,9 @@ async function loadSettingsStatus() {
     : "OpenAI key missing";
   el.helperStatus.textContent = status.desktopHelper?.ready
     ? status.desktopHelper.job?.status
-      ? `Helper ${status.desktopHelper.job.status}`
-      : "Helper ready / ScreenCaptureKit"
-    : "Helper not installed yet";
+      ? friendlyDesktopStatus(status.desktopHelper.job)
+      : "Ready to record your screen or a meeting window."
+    : "Desktop recorder is not installed yet.";
   el.storageStatus.textContent = `${status.storage?.privacyMode || "local"} / ${status.openai?.configured ? "provider gated" : "no provider key"}`;
   if (status.desktopHelper?.ready) {
     await loadDesktopPermissions();
@@ -1271,7 +1300,7 @@ async function loadDesktopTargets() {
   if (!el.desktopTargetSelect) return;
   const previous = el.desktopTargetSelect.value;
   el.refreshTargetsButton.disabled = true;
-  el.desktopTargetSelect.innerHTML = `<option value="">Loading targets...</option>`;
+  el.desktopTargetSelect.innerHTML = `<option value="">Loading displays and windows...</option>`;
   try {
     const response = await fetch("/api/desktop/targets");
     const data = await response.json();
@@ -1282,7 +1311,7 @@ async function loadDesktopTargets() {
     renderSetupChecklist();
     renderFieldTestCard();
     if (!targets.length) {
-      el.desktopTargetSelect.innerHTML = `<option value="">No targets found</option>`;
+      el.desktopTargetSelect.innerHTML = `<option value="">No displays or windows found</option>`;
       return;
     }
     const displayOptions = targets
@@ -1298,14 +1327,15 @@ async function loadDesktopTargets() {
     if (previous && targets.some((target) => desktopTargetKey(target) === previous)) {
       el.desktopTargetSelect.value = previous;
     }
-    const count = targets.filter((target) => target.type === "window").length;
-    el.helperStatus.textContent = `Helper ready / ${count} windows available`;
+    const windowCount = targets.filter((target) => target.type === "window").length;
+    const displayCount = targets.filter((target) => target.type === "display").length;
+    el.helperStatus.textContent = `Ready. ${displayCount} display${displayCount === 1 ? "" : "s"} and ${windowCount} window${windowCount === 1 ? "" : "s"} available.`;
   } catch (error) {
     state.setup.targets = false;
     renderSetupChecklist();
     renderFieldTestCard();
-    el.desktopTargetSelect.innerHTML = `<option value="">Targets unavailable</option>`;
-    el.helperStatus.textContent = error.message || "Desktop targets unavailable.";
+    el.desktopTargetSelect.innerHTML = `<option value="">Display/window list unavailable</option>`;
+    el.helperStatus.textContent = error.message || "Could not load displays and windows.";
   } finally {
     el.refreshTargetsButton.disabled = false;
   }
@@ -1352,14 +1382,14 @@ el.titleInput.addEventListener("input", () => {
 el.recordButton.addEventListener("click", () => startRecording().catch((error) => {
   setRecorderState("Idle");
   el.recordButton.disabled = false;
-  el.pipelineTestButton.disabled = false;
+  if (el.pipelineTestButton) el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
   setCaptureMessage(explainCaptureError(error), "bad");
 }));
-el.pipelineTestButton.addEventListener("click", () => runPipelineTest().catch((error) => {
+el.pipelineTestButton?.addEventListener("click", () => runPipelineTest().catch((error) => {
   setRecorderState("Idle");
   el.recordButton.disabled = false;
-  el.pipelineTestButton.disabled = false;
+  if (el.pipelineTestButton) el.pipelineTestButton.disabled = false;
   el.stopButton.disabled = true;
   setCaptureMessage(error.message || "The local recorder test failed.", "bad");
 }));
@@ -1384,8 +1414,8 @@ document.addEventListener("keydown", (event) => {
 el.newMeetingButton.addEventListener("click", () => {
   setActiveView("recorder");
   state.selectedId = null;
-  el.titleInput.value = "Founder call";
-  el.recordingTitle.textContent = "Founder call";
+  el.titleInput.value = "New meeting";
+  el.recordingTitle.textContent = "New meeting";
   el.transcriptInput.value = "";
   el.notesOutput.textContent = "Ready for a new recording.";
   el.chatLog.innerHTML = "";
@@ -1405,7 +1435,7 @@ el.startDesktopButton.addEventListener("click", () => startDesktopRecording().ca
   el.startDesktopButton.disabled = false;
   el.stopDesktopButton.disabled = true;
   el.refreshTargetsButton.disabled = false;
-  el.helperStatus.textContent = error.message || "Desktop helper failed.";
+  el.helperStatus.textContent = error.message || "Desktop recorder failed.";
 }));
 el.stopDesktopButton.addEventListener("click", () => stopDesktopRecording().catch((error) => {
   el.stopDesktopButton.disabled = false;
@@ -1461,6 +1491,7 @@ window.addEventListener("hashchange", () => setActiveView(viewFromHash(), { scro
 setActiveView(viewFromHash(), { scroll: false });
 loadPreferences();
 loadFieldTest();
+el.recordingTitle.textContent = el.titleInput.value.trim() || "New meeting";
 updateSessionCard();
 renderFieldTestCard();
 loadSettingsStatus();

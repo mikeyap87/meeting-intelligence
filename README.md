@@ -102,7 +102,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
 - Dashboard target picker for display versus individual window recording.
-- Dashboard Start helper and Stop helper controls for native recordings.
+- Dashboard Start recording and Stop recording controls for native Mac recordings.
 - Native Mac app wrapper with embedded dashboard window.
 - Double-click local launcher for the dashboard.
 - Launch-readiness checklist in the dashboard.

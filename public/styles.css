@@ -536,7 +536,21 @@ button {
 }
 
 .title-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
   margin-bottom: 10px;
+}
+
+.field-label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .desktop-control-card {
@@ -549,6 +563,20 @@ button {
 .desktop-control-card strong {
   display: block;
   margin-top: 4px;
+}
+
+.helper-controls label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.helper-controls label span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .session-card {
