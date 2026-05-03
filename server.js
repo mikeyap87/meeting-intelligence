@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
+const ASSETS_DIR = join(ROOT, "assets");
 const DATA_DIR = join(ROOT, "data");
 const RECORDINGS_DIR = join(ROOT, "artifacts", "recordings");
 const CONTROL_DIR = join(ROOT, "artifacts", "control");
@@ -75,6 +76,8 @@ function contentTypeFor(pathname) {
   if (ext === ".css") return "text/css; charset=utf-8";
   if (ext === ".js") return "text/javascript; charset=utf-8";
   if (ext === ".svg") return "image/svg+xml";
+  if (ext === ".png") return "image/png";
+  if (ext === ".icns") return "image/icns";
   if (ext === ".json") return "application/json; charset=utf-8";
   if (ext === ".mp4") return "video/mp4";
   if (ext === ".webm") return "video/webm";
@@ -85,7 +88,7 @@ function contentTypeFor(pathname) {
   return "application/octet-stream";
 }
 
-function serveFile(res, filePath) {
+function serveFile(req, res, filePath) {
   if (!existsSync(filePath)) return sendText(res, 404, "Not found");
   const stat = statSync(filePath);
   res.writeHead(200, {
@@ -93,6 +96,7 @@ function serveFile(res, filePath) {
     "content-length": stat.size,
     "cache-control": "no-store"
   });
+  if (req.method === "HEAD") return res.end();
   createReadStream(filePath).pipe(res);
 }
 
@@ -882,13 +886,19 @@ const server = createServer(async (req, res) => {
     }
 
     const mediaMatch = pathname.match(/^\/recordings\/([^/]+)$/);
-    if (req.method === "GET" && mediaMatch) {
+    if ((req.method === "GET" || req.method === "HEAD") && mediaMatch) {
       const safeName = normalize(mediaMatch[1]).replace(/^(\.\.(\/|\\|$))+/, "");
-      return serveFile(res, join(RECORDINGS_DIR, safeName));
+      return serveFile(req, res, join(RECORDINGS_DIR, safeName));
+    }
+
+    const assetMatch = pathname.match(/^\/assets\/(.+)$/);
+    if ((req.method === "GET" || req.method === "HEAD") && assetMatch) {
+      const safeName = normalize(assetMatch[1]).replace(/^(\.\.(\/|\\|$))+/, "");
+      return serveFile(req, res, join(ASSETS_DIR, safeName));
     }
 
     const publicPath = pathname === "/" ? "/index.html" : pathname;
-    return serveFile(res, join(PUBLIC_DIR, publicPath));
+    return serveFile(req, res, join(PUBLIC_DIR, publicPath));
   } catch (error) {
     return sendJson(res, 500, { error: error.message || "Server error" });
   }

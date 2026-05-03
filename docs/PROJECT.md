@@ -31,7 +31,8 @@ Meetings create useful context, decisions, and follow-ups, but the details get s
 - Local double-click launcher for opening the app without remembering terminal commands.
 - Premium Mac-app visual refresh for the command-center dashboard.
 - Restartable guided onboarding tour and user-facing Help panel.
-- Approved Private Recorder app icon generated, converted to macOS icon resources, and installed into the Mac app bundle.
+- Approved Private Recorder app icon generated, converted to macOS icon resources, installed into the Mac app bundle, and shown in the dashboard sidebar.
+- Selected-recording transcription readiness status that explains whether a file is ready, missing an OpenAI key, already transcribing, or too large for the current one-pass transcription limit.
 
 ## Stack And Architecture
 
@@ -110,7 +111,7 @@ List helper recording targets:
 
 App UI: working locally.
 
-Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
+Core goal: local browser recorder, upload flow, desktop-helper capture, early stop/finalize, meeting library, search/cleanup controls, opt-in transcription path with selected-recording readiness checks, launch-readiness checklist, local Mac app wrapper, refreshed visual system, app-style sidebar navigation, Help panel, and guided onboarding are implemented.
 
 Still blocked: Developer ID signing/notarization, portable installer packaging, long-recording chunking, and a real meeting field test.
 
@@ -120,7 +121,7 @@ Desktop helper builds through SwiftPM, lists display/window targets, records sel
 
 Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and the dashboard reports 6/6 ready for local launch after target discovery completes.
 
-Design direction is now a premium local Mac utility: compact sticky sidebar, app-style sections for Recorder, Library, Notes, and Settings, recorder-first layout, Library-owned recording management actions, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and a privacy-forward shield/mic/camera app icon.
+Design direction is now a premium local Mac utility: compact sticky sidebar with the approved Private Recorder logo, app-style sections for Recorder, Library, Notes, and Settings, recorder-first layout, Library-owned recording management actions, focused Help, a first-run tour that can be restarted from the sidebar or Help panel, and mobile layouts that keep key Notes actions inside the viewport.
 
 ## Next Priorities
 

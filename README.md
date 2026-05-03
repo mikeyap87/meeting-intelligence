@@ -88,6 +88,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Library search, filters, rename, archive, delete confirmation, and Markdown notes export.
 - Transcript paste/import.
 - OpenAI transcription button when `OPENAI_API_KEY` is configured locally.
+- Selected-recording transcription readiness status before provider calls.
 - Optional auto-transcribe-after-recording preference with an in-app transmission warning.
 - OpenAI-powered structured meeting notes and meeting chat when `OPENAI_API_KEY` is configured locally.
 - SwiftPM desktop helper using ScreenCaptureKit for native Mac display/window capture.
@@ -99,6 +100,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Premium Mac-app dashboard refresh.
 - Restartable guided tour and Help panel.
 - Private Recorder app icon installed in the Mac app bundle.
+- Private Recorder logo shown in the dashboard sidebar.
 
 ## What Is Not Live Yet
 

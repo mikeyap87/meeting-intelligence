@@ -23,3 +23,4 @@
 - Generated, selected, and installed the Private Recorder app icon as macOS `.icns` resources for the local app bundle.
 - Simplified the dashboard after review: recorder-first header, compact status strip, collapsed readiness checklist, desktop helper controls inside the recorder, and working sidebar jumps.
 - Changed the left navigation from page-scroll jumps into app-style section switching, moved recording management actions into Library, and widened Notes actions so buttons stay inside the page.
+- Added the approved Private Recorder logo into the dashboard chrome, added selected-recording transcription readiness/preflight messaging, and tightened mobile Notes layout so actions stay inside the viewport.

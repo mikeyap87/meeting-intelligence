@@ -89,6 +89,7 @@ const el = {
   deleteRecordingButton: document.querySelector("#deleteRecordingButton"),
   player: document.querySelector("#player"),
   selectedMeta: document.querySelector("#selectedMeta"),
+  selectedStatus: document.querySelector("#selectedStatus"),
   chatLog: document.querySelector("#chatLog"),
   chatForm: document.querySelector("#chatForm"),
   questionInput: document.querySelector("#questionInput")
@@ -312,6 +313,64 @@ function sourceTypeLabel(recording) {
   if (type === "desktop") return "Desktop helper";
   if (type === "upload") return "Upload";
   return recording.sourceLabel || "Browser";
+}
+
+function transcriptionReadiness(recording) {
+  if (!recording) {
+    return {
+      ok: false,
+      tone: "",
+      message: "Select a recording to check transcription readiness."
+    };
+  }
+  if (recording.transcriptionStatus === "ready") {
+    return {
+      ok: true,
+      tone: "good",
+      message: `Transcript ready. File size: ${formatBytes(recording.sizeBytes)}.`
+    };
+  }
+  if (recording.transcriptionStatus === "transcribing") {
+    return {
+      ok: false,
+      tone: "",
+      message: "Transcription is running. Keep this app open until it finishes."
+    };
+  }
+  if (recording.sizeBytes > state.settings.transcriptionLimitBytes) {
+    return {
+      ok: false,
+      tone: "bad",
+      message: `This recording is ${formatBytes(recording.sizeBytes)}, above the current ${formatBytes(state.settings.transcriptionLimitBytes)} one-pass transcription limit. Keep the recording shorter for now; chunking is the next reliability upgrade.`
+    };
+  }
+  if (!state.setup.openai) {
+    return {
+      ok: false,
+      tone: "",
+      message: `Recording is within the ${formatBytes(state.settings.transcriptionLimitBytes)} transcription limit, but the OpenAI key is not configured.`
+    };
+  }
+  return {
+    ok: true,
+    tone: "good",
+    message: `Ready to transcribe: ${formatBytes(recording.sizeBytes)} of ${formatBytes(state.settings.transcriptionLimitBytes)}.`
+  };
+}
+
+function renderSelectedStatus(recording) {
+  if (!el.selectedStatus || !el.autoTranscribeButton) return;
+  const readiness = transcriptionReadiness(recording);
+  const canRetry = Boolean(
+    recording &&
+    recording.transcriptionStatus === "failed" &&
+    recording.sizeBytes <= state.settings.transcriptionLimitBytes &&
+    state.setup.openai
+  );
+  el.selectedStatus.textContent = readiness.message;
+  el.selectedStatus.className = `selected-status ${readiness.tone}`.trim();
+  el.autoTranscribeButton.disabled = Boolean(recording) && !readiness.ok && !canRetry;
+  el.autoTranscribeButton.title = readiness.ok || !recording ? "" : readiness.message;
 }
 
 function desktopTargetKey(target) {
@@ -711,6 +770,7 @@ function selectRecording(id) {
   el.notesOutput.textContent = notesText(recording);
   el.recordingTitle.textContent = recording.title;
   el.archiveRecordingButton.textContent = recording.archived ? "Restore" : "Archive";
+  renderSelectedStatus(recording);
   renderChat(recording);
   renderRecordings();
 }
@@ -806,6 +866,20 @@ async function autoTranscribe() {
     setCaptureMessage("Record or select a meeting before running automatic transcription.", "bad");
     return;
   }
+  const recording = selectedRecording();
+  const readiness = transcriptionReadiness(recording);
+  const canRetry = Boolean(
+    recording &&
+    recording.transcriptionStatus === "failed" &&
+    recording.sizeBytes <= state.settings.transcriptionLimitBytes &&
+    state.setup.openai
+  );
+  if (!readiness.ok && !canRetry) {
+    el.notesOutput.textContent = readiness.message;
+    renderSelectedStatus(recording);
+    setCaptureMessage("Automatic transcription did not run. Check the selected recording status in Notes.", "bad");
+    return;
+  }
   el.autoTranscribeButton.disabled = true;
   el.notesOutput.textContent = "Transcription requested. This will call OpenAI only if the local .env key is configured.";
   const response = await fetch(`/api/recordings/${state.selectedId}/transcribe`, {
@@ -815,6 +889,7 @@ async function autoTranscribe() {
   el.autoTranscribeButton.disabled = false;
   if (!response.ok) {
     el.notesOutput.textContent = data.error || "Automatic transcription is not connected yet.";
+    renderSelectedStatus(data.recording || recording);
     setCaptureMessage("Automatic transcription did not run. The local recorder still works.", "bad");
     return;
   }
@@ -969,6 +1044,7 @@ async function loadSettingsStatus() {
   state.setup.storage = Boolean(status.storage?.recordingsDir);
   state.setup.macApp = Boolean(status.macApp?.bundleExists);
   renderSetupChecklist();
+  renderSelectedStatus(selectedRecording());
   el.settingsStatus.textContent = status.openai?.configured
     ? `OpenAI ready / ${status.openai.transcriptionModel}`
     : "OpenAI key missing";
@@ -1104,6 +1180,7 @@ el.newMeetingButton.addEventListener("click", () => {
   el.notesOutput.textContent = "Ready for a new recording.";
   el.chatLog.innerHTML = "";
   el.player.removeAttribute("src");
+  renderSelectedStatus(null);
 });
 el.saveTranscriptButton.addEventListener("click", saveTranscript);
 el.uploadInput.addEventListener("change", () => {
