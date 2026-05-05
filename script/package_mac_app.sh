@@ -3,7 +3,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGE_DIR="$ROOT_DIR/mac-app"
+HELPER_PACKAGE_DIR="$ROOT_DIR/desktop-helper"
 BUILD_DIR="$ROOT_DIR/.mac-app-build"
+HELPER_BUILD_DIR="$ROOT_DIR/.swiftpm-build"
 MODULE_CACHE="$ROOT_DIR/.swiftpm-module-cache"
 DIST_DIR="$ROOT_DIR/dist"
 APP_NAME="Meeting Intelligence"
@@ -13,6 +15,7 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 EXECUTABLE_NAME="Meeting Intelligence"
 ICON_PATH="$ROOT_DIR/assets/app-icon/MeetingIntelligence.icns"
+NODE_BINARY="${NODE_BINARY:-$(command -v node)}"
 
 mkdir -p "$DIST_DIR" "$BUILD_DIR" "$MODULE_CACHE"
 rm -rf "$APP_DIR"
@@ -23,12 +26,27 @@ swift build \
   -c release \
   -Xcc "-fmodules-cache-path=$MODULE_CACHE"
 
+swift build \
+  --package-path "$HELPER_PACKAGE_DIR" \
+  --scratch-path "$HELPER_BUILD_DIR" \
+  -Xcc "-fmodules-cache-path=$MODULE_CACHE"
+
 BINARY_DIR="$(swift build --package-path "$PACKAGE_DIR" --scratch-path "$BUILD_DIR" -c release --show-bin-path)"
 BINARY_PATH="$BINARY_DIR/MeetingIntelligenceApp"
+HELPER_BINARY_DIR="$(swift build --package-path "$HELPER_PACKAGE_DIR" --scratch-path "$HELPER_BUILD_DIR" --show-bin-path)"
+HELPER_BINARY_PATH="$HELPER_BINARY_DIR/MeetingDesktopHelper"
 
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BINARY_PATH" "$MACOS_DIR/$EXECUTABLE_NAME"
 chmod +x "$MACOS_DIR/$EXECUTABLE_NAME"
+cp "$HELPER_BINARY_PATH" "$MACOS_DIR/MeetingDesktopHelper"
+chmod +x "$MACOS_DIR/MeetingDesktopHelper"
+if [[ -n "$NODE_BINARY" && -x "$NODE_BINARY" ]]; then
+  cp "$NODE_BINARY" "$MACOS_DIR/node"
+  chmod +x "$MACOS_DIR/node"
+else
+  echo "warning: Node binary was not found; the app will fall back to system Node." >&2
+fi
 printf "%s\n" "$ROOT_DIR" > "$RESOURCES_DIR/ProjectRoot.txt"
 if [[ -f "$ICON_PATH" ]]; then
   cp "$ICON_PATH" "$RESOURCES_DIR/AppIcon.icns"

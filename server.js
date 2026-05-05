@@ -535,6 +535,8 @@ function settingsStatus() {
       platform: process.platform,
       packageExists: existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
       ready: process.platform === "darwin" && existsSync(join(DESKTOP_HELPER_DIR, "Package.swift")),
+      activeHelperPath: desktopHelperBinaryPath(),
+      packagedHelperPath: process.env.MEETING_DESKTOP_HELPER_PATH || "",
       command: "./script/build_and_run.sh record --duration 30 --title \"Desktop test\"",
       job: desktopJob
     },
@@ -549,9 +551,10 @@ function settingsStatus() {
 
 function desktopHelperBinaryPath() {
   const candidates = [
+    process.env.MEETING_DESKTOP_HELPER_PATH || "",
     join(ROOT, ".swiftpm-build", "arm64-apple-macosx", "debug", "MeetingDesktopHelper"),
     join(ROOT, "desktop-helper", ".build", "arm64-apple-macosx", "debug", "MeetingDesktopHelper")
-  ];
+  ].filter(Boolean);
   return candidates.find((candidate) => existsSync(candidate)) || "";
 }
 

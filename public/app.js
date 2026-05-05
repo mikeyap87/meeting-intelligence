@@ -543,6 +543,14 @@ function explainCaptureError(error) {
   return message || "Could not start recording. Refresh the display/window list, check permissions, and try again.";
 }
 
+function desktopPermissionHelpMessage(message = "") {
+  const text = String(message || "");
+  if (/Screen Recording permission is required|permission/i.test(text)) {
+    return "Screen Recording looks enabled, but macOS may still be holding the old app build. Quit Meeting Intelligence, toggle Meeting Intelligence off and back on in Screen & System Audio Recording, then reopen the app.";
+  }
+  return text || "Could not load displays and windows.";
+}
+
 async function captureStream(mode) {
   const wantsDisplayAudio = mode === "both" || mode === "system";
   const display = await navigator.mediaDevices.getDisplayMedia({
@@ -1475,7 +1483,7 @@ async function loadDesktopTargets() {
     renderSetupChecklist();
     renderFieldTestCard();
     el.desktopTargetSelect.innerHTML = `<option value="">Display/window list unavailable</option>`;
-    el.helperStatus.textContent = error.message || "Could not load displays and windows.";
+    el.helperStatus.textContent = desktopPermissionHelpMessage(error.message);
   } finally {
     el.refreshTargetsButton.disabled = false;
   }

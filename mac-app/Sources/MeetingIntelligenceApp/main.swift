@@ -138,7 +138,8 @@ final class LocalServerController: ObservableObject {
         process.environment = [
             "PATH": "\(homeBin):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "PORT": "5217",
-            "HOST": "127.0.0.1"
+            "HOST": "127.0.0.1",
+            "MEETING_DESKTOP_HELPER_PATH": bundledDesktopHelperPath()
         ].merging(ProcessInfo.processInfo.environment) { current, _ in current }
         process.standardOutput = logHandle
         process.standardError = logHandle
@@ -150,6 +151,7 @@ final class LocalServerController: ObservableObject {
     private func executablePath(named name: String) throws -> String {
         let homeBin = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/bin").path
         let candidates = [
+            bundledExecutablePath(named: name),
             "\(homeBin)/\(name)",
             "/opt/homebrew/bin/\(name)",
             "/usr/local/bin/\(name)",
@@ -163,6 +165,18 @@ final class LocalServerController: ObservableObject {
             code: 2,
             userInfo: [NSLocalizedDescriptionKey: "Meeting Intelligence could not find Node.js. Install Node.js or add it to ~/.local/bin, /opt/homebrew/bin, or /usr/local/bin, then reopen the app."]
         )
+    }
+
+    private func bundledExecutablePath(named name: String) -> String {
+        Bundle.main.bundleURL
+            .appendingPathComponent("Contents")
+            .appendingPathComponent("MacOS")
+            .appendingPathComponent(name)
+            .path
+    }
+
+    private func bundledDesktopHelperPath() -> String {
+        bundledExecutablePath(named: "MeetingDesktopHelper")
     }
 
     private func projectRoot() throws -> URL {
