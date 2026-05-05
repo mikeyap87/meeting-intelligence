@@ -38,6 +38,55 @@ const state = {
 };
 
 const DESKTOP_RECORDING_SAFETY_LIMIT_SECONDS = 2 * 60 * 60;
+let nativeRequestCounter = 0;
+
+window.__meetingNativeCallbacks = window.__meetingNativeCallbacks || {};
+window.__meetingNativeResolve = (id, payload) => {
+  const callback = window.__meetingNativeCallbacks[id];
+  if (!callback) return;
+  delete window.__meetingNativeCallbacks[id];
+  callback.resolve(payload);
+};
+window.__meetingNativeReject = (id, error) => {
+  const callback = window.__meetingNativeCallbacks[id];
+  if (!callback) return;
+  delete window.__meetingNativeCallbacks[id];
+  callback.reject(new Error(error?.message || error || "Native desktop recorder failed."));
+};
+
+function hasNativeDesktopBridge() {
+  return Boolean(window.webkit?.messageHandlers?.meetingNative);
+}
+
+function nativeDesktopRequest(action, payload = {}) {
+  if (!hasNativeDesktopBridge()) return null;
+  nativeRequestCounter += 1;
+  const id = `native-${Date.now()}-${nativeRequestCounter}`;
+  return new Promise((resolve, reject) => {
+    window.__meetingNativeCallbacks[id] = { resolve, reject };
+    window.webkit.messageHandlers.meetingNative.postMessage({ id, action, payload });
+  });
+}
+
+async function desktopApi(action, fetchOptions) {
+  const nativePayload = fetchOptions?.body ? JSON.parse(fetchOptions.body) : {};
+  const nativeResponse = nativeDesktopRequest(action, nativePayload);
+  if (nativeResponse) return nativeResponse;
+  const response = await fetch(actionToDesktopPath(action), fetchOptions);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Desktop recorder request failed.");
+  return data;
+}
+
+function actionToDesktopPath(action) {
+  return {
+    permissions: "/api/desktop/permissions",
+    targets: "/api/desktop/targets",
+    startRecording: "/api/desktop/record/start",
+    stopRecording: "/api/desktop/record/stop",
+    recordingStatus: "/api/desktop/record/status"
+  }[action] || action;
+}
 
 const el = {
   refreshButton: document.querySelector("#refreshButton"),
@@ -1278,21 +1327,21 @@ async function startDesktopRecording() {
     durationMs: 0
   });
   el.helperStatus.textContent = "Starting recording...";
-  const response = await fetch("/api/desktop/record/start", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      title,
-      duration,
-      sourceApp: target.appName || target.type,
-      targetType: target.type,
-      targetId: target.id,
-      captureTarget: target.name
-    })
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    el.helperStatus.textContent = data.error || "Desktop recorder could not start.";
+  try {
+    await desktopApi("startRecording", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title,
+        duration,
+        sourceApp: target.appName || target.type,
+        targetType: target.type,
+        targetId: target.id,
+        captureTarget: target.name
+      })
+    });
+  } catch (error) {
+    el.helperStatus.textContent = error.message || "Desktop recorder could not start.";
     el.startDesktopButton.disabled = false;
     el.stopDesktopButton.disabled = true;
     el.refreshTargetsButton.disabled = false;
@@ -1328,11 +1377,11 @@ function maybeMarkFieldTestPassed(recording) {
 async function stopDesktopRecording() {
   el.stopDesktopButton.disabled = true;
   el.helperStatus.textContent = "Stopping and saving recording...";
-  const response = await fetch("/api/desktop/record/stop", { method: "POST" });
-  const data = await response.json();
-  if (!response.ok) {
-    el.helperStatus.textContent = data.error || "Could not stop helper.";
-    if (data.job?.status === "running") el.stopDesktopButton.disabled = false;
+  try {
+    await desktopApi("stopRecording", { method: "POST" });
+  } catch (error) {
+    el.helperStatus.textContent = error.message || "Could not stop helper.";
+    el.stopDesktopButton.disabled = false;
     return;
   }
   await pollDesktopJob();
@@ -1340,8 +1389,7 @@ async function stopDesktopRecording() {
 
 async function pollDesktopJob() {
   for (let i = 0; i < 40; i += 1) {
-    const response = await fetch("/api/desktop/record/status");
-    const data = await response.json();
+    const data = await desktopApi("recordingStatus");
     const job = data.job;
     if (!job) break;
     const friendlyStatus = friendlyDesktopStatus(job);
@@ -1432,8 +1480,7 @@ async function loadSettingsStatus() {
 
 async function loadDesktopPermissions() {
   try {
-    const response = await fetch("/api/desktop/permissions");
-    const data = await response.json();
+    const data = await desktopApi("permissions");
     state.setup.screen = Boolean(data.screenRecordingGranted);
     state.setup.microphone = data.microphoneStatus === "authorized";
   } catch {
@@ -1450,9 +1497,7 @@ async function loadDesktopTargets() {
   el.refreshTargetsButton.disabled = true;
   el.desktopTargetSelect.innerHTML = `<option value="">Loading displays and windows...</option>`;
   try {
-    const response = await fetch("/api/desktop/targets");
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not load desktop targets.");
+    const data = await desktopApi("targets");
     const targets = data.targets || [];
     state.desktopTargets = targets;
     state.setup.targets = targets.length > 0;

@@ -3,7 +3,9 @@ import Foundation
 import SwiftUI
 import WebKit
 
-private let dashboardURL = URL(string: "http://127.0.0.1:5217")!
+private enum AppConstants {
+    static let dashboardURL = URL(string: "http://127.0.0.1:5217")!
+}
 
 @main
 struct MeetingIntelligenceApp: App {
@@ -24,7 +26,7 @@ struct MeetingIntelligenceApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Open Dashboard in Browser") {
-                    NSWorkspace.shared.open(dashboardURL)
+                    NSWorkspace.shared.open(AppConstants.dashboardURL)
                 }
             }
         }
@@ -56,7 +58,7 @@ final class LocalServerController: ObservableObject {
     private var startedByApp = false
     private var didStart = false
 
-    var url: URL { dashboardURL }
+    var url: URL { AppConstants.dashboardURL }
 
     func start() {
         guard !didStart else { return }
@@ -262,7 +264,7 @@ struct LaunchStatusView: View {
                         server.openLogFile()
                     }
                     Button("Open in Browser") {
-                        NSWorkspace.shared.open(dashboardURL)
+                        NSWorkspace.shared.open(AppConstants.dashboardURL)
                     }
                 }
             } else {
@@ -285,7 +287,9 @@ struct DashboardWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        configuration.userContentController.add(context.coordinator, name: "meetingNative")
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        context.coordinator.webView = webView
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.load(URLRequest(url: url))
@@ -298,7 +302,50 @@ struct DashboardWebView: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKUIDelegate {
+    final class Coordinator: NSObject, WKUIDelegate, WKScriptMessageHandler {
+        weak var webView: WKWebView?
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "meetingNative",
+                  let body = message.body as? [String: Any],
+                  let id = body["id"] as? String,
+                  let action = body["action"] as? String
+            else { return }
+            let payload = body["payload"] as? [String: Any] ?? [:]
+
+            Task { @MainActor in
+                do {
+                    let result = try await NativeDesktopBridge.shared.handle(action: action, payload: payload)
+                    self.resolveNativeRequest(id: id, payload: result)
+                } catch {
+                    self.rejectNativeRequest(id: id, message: error.localizedDescription)
+                }
+            }
+        }
+
+        private func resolveNativeRequest(id: String, payload: [String: Any]) {
+            let idJson = jsonLiteral(id)
+            let payloadJson = jsonLiteral(payload)
+            webView?.evaluateJavaScript("window.__meetingNativeResolve(\(idJson), \(payloadJson));")
+        }
+
+        private func rejectNativeRequest(id: String, message: String) {
+            let idJson = jsonLiteral(id)
+            let messageJson = jsonLiteral(["message": message])
+            webView?.evaluateJavaScript("window.__meetingNativeReject(\(idJson), \(messageJson));")
+        }
+
+        private func jsonLiteral(_ value: Any) -> String {
+            guard JSONSerialization.isValidJSONObject(value),
+                  let data = try? JSONSerialization.data(withJSONObject: value),
+                  let string = String(data: data, encoding: .utf8)
+            else {
+                let fallback = String(describing: value).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+                return "\"\(fallback)\""
+            }
+            return string
+        }
+
         func webView(
             _ webView: WKWebView,
             runJavaScriptAlertPanelWithMessage message: String,

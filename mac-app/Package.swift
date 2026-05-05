@@ -11,6 +11,11 @@ let package = Package(
         .executable(name: "MeetingIntelligenceApp", targets: ["MeetingIntelligenceApp"])
     ],
     targets: [
-        .executableTarget(name: "MeetingIntelligenceApp")
+        .executableTarget(
+            name: "MeetingIntelligenceApp",
+            swiftSettings: [
+                .unsafeFlags(["-parse-as-library"])
+            ]
+        )
     ]
 )
