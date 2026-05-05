@@ -595,7 +595,7 @@ function explainCaptureError(error) {
 function desktopPermissionHelpMessage(message = "") {
   const text = String(message || "");
   if (/Screen Recording permission is required|permission/i.test(text)) {
-    return "Screen Recording looks enabled, but macOS may still be holding the old app build. Quit Meeting Intelligence, toggle Meeting Intelligence off and back on in Screen & System Audio Recording, then reopen the app.";
+    return "Screen Recording needs a fresh grant for the newly signed app. Open System Settings > Privacy & Security > Screen & System Audio Recording, turn on Meeting Intelligence, then quit and reopen the app.";
   }
   return text || "Could not load displays and windows.";
 }

@@ -16,6 +16,7 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 EXECUTABLE_NAME="Meeting Intelligence"
 ICON_PATH="$ROOT_DIR/assets/app-icon/MeetingIntelligence.icns"
 NODE_BINARY="${NODE_BINARY:-$(command -v node)}"
+SIGN_IDENTITY="${MEETING_INTELLIGENCE_SIGN_IDENTITY:-Meeting Intelligence Developer}"
 
 mkdir -p "$DIST_DIR" "$BUILD_DIR" "$MODULE_CACHE"
 rm -rf "$APP_DIR"
@@ -94,7 +95,12 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_DIR" >/dev/null
+if codesign --force --deep --timestamp=none --sign "$SIGN_IDENTITY" "$APP_DIR" >/dev/null 2>&1; then
+  echo "Signed with local identity: $SIGN_IDENTITY"
+else
+  echo "warning: Could not sign with '$SIGN_IDENTITY'; falling back to ad-hoc signing." >&2
+  codesign --force --deep --sign - "$APP_DIR" >/dev/null
+fi
 
 echo "Created $APP_DIR"
 echo "Open it with: open \"$APP_DIR\""
