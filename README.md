@@ -176,6 +176,10 @@ The Mac app bundle uses the approved Private Recorder icon generated for this pr
 - Notes and chat work.
 - Delete requires confirmation.
 
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the current public maintainer priorities.
+
 ## Open Source
 
 If you want to contribute, start with `CONTRIBUTING.md`. For private vulnerability reports, use `SECURITY.md`. Contributor expectations live in `CODE_OF_CONDUCT.md`.
