@@ -144,3 +144,7 @@ Cloud/provider expansion beyond transcription stays approval-gated until the loc
 - OpenAI transcription works.
 - Notes and chat work.
 - Delete requires confirmation.
+
+## Open Source
+
+If you want to contribute, start with `CONTRIBUTING.md`. For private vulnerability reports, use `SECURITY.md`. Contributor expectations live in `CODE_OF_CONDUCT.md`.

@@ -1,0 +1,41 @@
+# Contributing to Meeting Intelligence
+
+Thanks for helping improve Meeting Intelligence.
+
+## What To Optimize For
+
+- Keep the default workflow local-first and privacy-conscious.
+- Prefer small, reversible changes over broad rewrites.
+- Make recorder, storage, and provider boundaries explicit in pull requests.
+- Update `README.md` or `docs/PROJECT.md` when setup, permissions, or workflow behavior changes.
+
+## Local Setup
+
+```bash
+npm run dev
+```
+
+Open `http://127.0.0.1:5217/`.
+
+## Checks
+
+```bash
+npm run check
+```
+
+Run checks before opening a pull request.
+
+## Safety Expectations
+
+- Do not commit recordings, transcripts, local meeting notes, or `.env` files.
+- Do not add background uploads, cloud storage, or third-party meeting capture behavior without clearly documenting the trust boundary.
+- Keep sensitive provider keys server-side only.
+
+## Pull Request Notes
+
+Please include:
+
+- what changed
+- why it matters
+- what you verified
+- any remaining privacy, permissions, or provider-risk boundaries

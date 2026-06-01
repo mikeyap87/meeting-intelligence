@@ -6,7 +6,7 @@ Meeting Intelligence is a local-first meeting recorder and analysis app. It is m
 
 ## Who It Serves
 
-The first user is Mike and the Codex workspace. The product direction is useful for founders, operators, coaches, agencies, and small teams who want meeting memory without handing every call to a subscription tool.
+The first users are founders, operators, coaches, agencies, and small teams who want meeting memory without handing every call to a subscription tool. The project is especially useful for people who want local-first capture, review, and follow-up workflows before they decide whether any cloud layer is worth adding.
 
 ## Problem It Solves
 
@@ -127,7 +127,7 @@ Still blocked: Developer ID signing/notarization, portable installer packaging, 
 
 Automatic transcription has passed a disposable OpenAI MP3 smoke test and a desktop-helper audio smoke test with the local env key loaded. Long recordings now use a Mac helper chunking pass before provider upload, with generated chunks kept in ignored local storage.
 
-Desktop helper builds through SwiftPM, lists display/window targets, records selected windows until Mike clicks Stop recording, registers completed recordings through the local Node API, has a dashboard-visible session state, and keeps a hidden safety limit to prevent accidental endless recording.
+Desktop helper builds through SwiftPM, lists display/window targets, records selected windows until the user clicks Stop recording, registers completed recordings through the local Node API, has a dashboard-visible session state, and keeps a hidden safety limit to prevent accidental endless recording.
 
 Mac app wrapper builds into `dist/Meeting Intelligence.app`, launches successfully, shows the dashboard in a native window, and includes clearer startup failure actions for opening the project folder, logs, and browser fallback.
 
