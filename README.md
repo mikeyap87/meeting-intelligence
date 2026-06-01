@@ -1,18 +1,50 @@
 # Meeting Intelligence
 
-Local-first AI meeting recorder prototype built for Codex.
+Meeting Intelligence is a local-first meeting recorder and analysis workspace for founders, operators, coaches, agencies, and small teams that want useful meeting memory without starting from a cloud-first SaaS product.
 
-This is our own implementation inspired by the public meeting-recorder idea, without copying that repo's private-licensed code. V1 runs locally, records a selected browser/window/screen, saves the recording into this project folder, and lets you transcribe or import a transcript for summary, action-item, and timestamp search.
+- Local-first by default: recordings, notes, and library data stay on your machine.
+- Optional OpenAI layer: transcription, summaries, action items, and transcript chat only activate when you configure `OPENAI_API_KEY`.
+- Built for real workflows: browser capture, native macOS capture, transcript import, searchable history, and follow-up notes in one place.
 
-## Local URL
+## Project Status
 
-- Main: `http://127.0.0.1:5217`
-- Reserved staging: `http://127.0.0.1:6256`
+This repository is an early open-source macOS and local-web MVP. It is usable locally today, but it is not yet a notarized public installer, a team product, or a hosted meeting platform.
 
-## Run
+## Why This Project Exists
+
+Most AI meeting tools assume that every recording, transcript, and follow-up workflow should live inside a cloud product. Meeting Intelligence is the opposite starting point: keep the default workflow local, make the trust boundary explicit, and only use external AI when it materially improves the result.
+
+The project is especially aimed at people who want searchable meeting memory, structured notes, and follow-up help without handing every meeting over to a closed, always-online system.
+
+## Quick Start
+
+Requirements:
+
+- Node.js 20 or newer for the local dashboard
+- macOS for the native helper and Mac app wrapper
+
+Run the local dashboard:
 
 ```bash
 npm run dev
+```
+
+Open:
+
+```text
+http://127.0.0.1:5217
+```
+
+Reserved staging URL:
+
+```text
+http://127.0.0.1:6256
+```
+
+Run the lightweight code check:
+
+```bash
+npm run check
 ```
 
 ## Mac App
@@ -29,7 +61,7 @@ Then open:
 open "dist/Meeting Intelligence.app"
 ```
 
-The Mac app opens the dashboard in a native window and starts the local server when needed. This is a local ad-hoc signed app for personal use, not a notarized public installer yet.
+The Mac app opens the dashboard in a native window and starts the local server when needed. It is currently a local ad-hoc signed app for personal use, not a notarized public installer.
 
 You can also double-click the simpler command launcher:
 
@@ -43,12 +75,6 @@ To stop a server that was started by the launcher:
 
 ```bash
 ./script/stop_app.sh
-```
-
-## Check
-
-```bash
-npm run check
 ```
 
 ## Desktop Helper
@@ -83,7 +109,7 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 ./script/build_and_run.sh record --duration 30 --title "Zoom test" --source-app "Zoom"
 ```
 
-## What Works In V1
+## Current Capabilities
 
 - Browser-based screen/window recorder.
 - Mic and browser-supported screen audio modes.
@@ -114,14 +140,21 @@ Record a short desktop capture after granting Screen Recording and Microphone:
 - Private Recorder app icon installed in the Mac app bundle.
 - Private Recorder logo shown in the dashboard sidebar.
 
-## What Is Not Live Yet
+## Trust Boundary
+
+- By default, recordings, notes, and library data stay local.
+- OpenAI features stay off until a local `.env` includes `OPENAI_API_KEY`.
+- Longer recordings are chunked locally before transcription when needed.
+- Cloud storage, sharing, and team features are intentionally not active yet.
+
+Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`. Longer recordings are chunked locally first when the Mac helper can read the media file.
+
+## Not Live Yet
 
 - Developer ID signing, notarization, and public installer packaging.
 - Cloud storage.
 - Public share links.
 - Team auth.
-
-Automatic transcription is wired and has passed a disposable MP3 smoke test through OpenAI. It stays disabled unless `OPENAI_API_KEY` is added to a local `.env`. Longer recordings are chunked locally first when the Mac helper can read the media file.
 
 The desktop helper builds locally, reports permission readiness, lists recordable targets, and has passed local display and selected-window capture smoke tests. It can now be stopped early from the dashboard and still finalize/register the recording. Real meeting quality still depends on the selected app/window and clear speech.
 
@@ -131,11 +164,9 @@ The local Mac app bundle builds into `dist/Meeting Intelligence.app`, launches s
 
 The dashboard now includes a guided first-run tour and a Help panel for the main local workflow: readiness, desktop capture, transcription, notes, library, and meeting chat.
 
-The Mac app bundle uses the approved Private Recorder icon generated for this project.
+The Mac app bundle uses the approved Private Recorder icon generated for this project. Cloud and provider expansion beyond transcription stays approval-gated until the local core recorder is proven.
 
-Cloud/provider expansion beyond transcription stays approval-gated until the local core recorder is proven.
-
-## Final V1 Checklist
+## Verification Snapshot
 
 - App opens from `dist/Meeting Intelligence.app`.
 - Desktop helper lists windows/displays.
