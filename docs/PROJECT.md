@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Meeting Intelligence is a local-first meeting recorder and analysis app. It is meant to become our own Fathom/Otter-style tool: record meetings, save the video, attach or generate a transcript, summarize what happened, extract action items, and ask questions against the transcript.
+Meeting Intelligence is a privacy-first, local-first meeting recorder and analysis app. It is meant to become a practical alternative to cloud-default meeting note tools: record meetings, save the video locally, attach or generate a transcript, summarize what happened, extract action items, and ask questions against the transcript.
 
 ## Who It Serves
 
@@ -11,6 +11,10 @@ The first users are founders, operators, coaches, agencies, and small teams who 
 ## Problem It Solves
 
 Meetings create useful context, decisions, and follow-ups, but the details get scattered. Existing AI note takers can be expensive, opaque, or too tied to a vendor. This project keeps the first version local and private while proving the workflow.
+
+## Open Source Direction
+
+The open-source story for this repo is a concrete local tool with a visible trust boundary, not a generic hosted meeting bot. The most useful public contribution areas are capture reliability, real-world field testing, privacy-safe transcript fixtures, and safer macOS distribution.
 
 ## Core Features
 

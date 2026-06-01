@@ -1,10 +1,11 @@
 # Meeting Intelligence
 
-Meeting Intelligence is a local-first meeting recorder and analysis workspace for founders, operators, coaches, agencies, and small teams that want useful meeting memory without starting from a cloud-first SaaS product.
+Meeting Intelligence is a privacy-first, local-first meeting recorder and analysis workspace for macOS. It is aimed at founders, operators, coaches, agencies, and small teams that want useful meeting memory without starting from a cloud-first SaaS product.
 
-- Local-first by default: recordings, notes, and library data stay on your machine.
+- Privacy-first by default: recordings, notes, and library data stay on your machine.
+- Two capture paths: browser recording and native macOS display/window capture.
 - Optional OpenAI layer: transcription, summaries, action items, and transcript chat only activate when you configure `OPENAI_API_KEY`.
-- Built for real workflows: browser capture, native macOS capture, transcript import, searchable history, and follow-up notes in one place.
+- Built for real workflows: transcript import, searchable history, follow-up notes, and meeting chat live in one local workspace.
 
 ## Project Status
 
@@ -179,6 +180,14 @@ The Mac app bundle uses the approved Private Recorder icon generated for this pr
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for the current public maintainer priorities.
+
+## Good First OSS Areas
+
+- Field-test the recorder on real Zoom or Google Meet calls and document what breaks.
+- Improve the path from local-only app bundle to safer public macOS distribution.
+- Add privacy-safe fixtures for transcript and notes smoke checks.
+
+The public issue tracker already calls out `good first issue`, `documentation`, and `help wanted` work for contributors who want a smaller entry point.
 
 ## Open Source
 
